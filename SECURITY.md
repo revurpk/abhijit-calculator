@@ -45,8 +45,11 @@ surface:
 - **No backend, no telemetry, no analytics, no cookies.** No network requests
   are made after the initial page load.
 - **Content-Security-Policy** (`<meta>`): `default-src 'none'` with `connect-src
-  'none'` (blocks any runtime exfiltration), `frame-ancestors 'none'` (blocks
-  clickjacking), and tightly scoped style/font/img sources.
+  'none'` (blocks any runtime exfiltration) and tightly scoped style/font/img
+  sources. `frame-ancestors` is deliberately absent: browsers ignore it in a
+  `<meta>` policy, so clickjacking protection has to come from the host as an
+  HTTP header (`Content-Security-Policy: frame-ancestors 'none'` or
+  `X-Frame-Options: DENY`).
 - **Subresource Integrity (SHA-384)** pins the Tabler Icons CDN stylesheet;
   `referrer` policy is `no-referrer`.
 - **Output escaping.** All dynamic strings that reach `innerHTML` — including

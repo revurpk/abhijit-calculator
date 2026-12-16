@@ -14,8 +14,11 @@
   Content-Security-Policy: locks down where the page can fetch resources from.
   The app uses inline scripts and inline event handlers, so script-src must allow
   'unsafe-inline' for now. style/font/img/connect are tightly restricted.
+  frame-ancestors is not set here: browsers ignore it in a <meta> policy. A host
+  that wants clickjacking protection must send it (or X-Frame-Options) as an
+  HTTP response header.
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none';"/>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none';"/>
 <meta name="referrer" content="no-referrer"/>
 <!--
   Subresource Integrity: Tabler Icons CSS is pinned to a known SHA-384 hash.
@@ -71,11 +74,14 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg-tertiary);c
 .mnav{display:flex;align-items:center;justify-content:space-between;margin-bottom:.9rem;}
 .mnav button{background:none;border:none;cursor:pointer;padding:5px 12px;border-radius:var(--radius-md);color:var(--text-secondary);font-size:17px;}
 .mnav button:hover{background:var(--bg-secondary);}
-.cal-hdr{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:3px;}
+.cal-hdr{display:grid;grid-template-columns:repeat(7,1fr);margin-bottom:3px;}
 .cal-hdr span{text-align:center;font-size:11px;color:var(--text-tertiary);padding:3px 0;}
-.cgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;}
-.cday{padding:4px 2px 3px;border-radius:var(--radius-md);cursor:pointer;text-align:center;border:.5px solid transparent;min-height:62px;transition:background .1s;position:relative;}
-.cday:hover{background:var(--bg-secondary);}.cday.sel{border-color:var(--accent);}
+/* Grid lines: the container draws the top/left edge, every cell its right/bottom edge. */
+.cgrid{display:grid;grid-template-columns:repeat(7,1fr);border-top:1px solid var(--border-med);border-left:1px solid var(--border-med);border-radius:var(--radius-md);overflow:hidden;}
+.cgrid>div{border-right:1px solid var(--border-med);border-bottom:1px solid var(--border-med);min-height:62px;min-width:0;}
+.cgrid>.cblank{background:var(--bg-secondary);}
+.cday{padding:4px 2px 3px;cursor:pointer;text-align:center;transition:background .1s;position:relative;}
+.cday:hover{background:var(--bg-secondary);}.cday.sel{box-shadow:inset 0 0 0 2px var(--accent);}
 .dn{font-size:13px;}.dn.tod{font-weight:600;color:var(--accent);}
 .dt{font-size:9px;margin-top:1px;line-height:1.3;}
 .dt-excellent{color:var(--success-text);}.dt-good{color:var(--info-text);}.dt-mixed{color:var(--warn-text);}.dt-bad{color:var(--danger-text);}
@@ -453,6 +459,12 @@ button.action:hover{background:var(--bg-tertiary);}
             <option value="">—</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
           </select>
         </div>
+        <div>
+          <label class="form-lbl">Bhakuta rule</label>
+          <select id="sky-kuta-bhakuta" onchange="drawKutaPanel();const sr=document.getElementById('sr');if(sr&&sr.innerHTML.trim())runSearch();" style="font-size:12px;padding:5px 8px;">
+            <option value="raman" selected>Shri B.V. Raman (default)</option><option value="north">North Indian (2/12, 5/9, 6/8)</option>
+          </select>
+        </div>
         <button class="ybtn" onclick="clearKuta()">Clear</button>
       </div>
       <div style="font-size:10px;color:var(--text-tertiary);margin-bottom:8px;line-height:1.5;">
@@ -520,13 +532,13 @@ button.action:hover{background:var(--bg-tertiary);}
         <tr><td><code>resolveTz()</code></td><td><code>Intl.DateTimeFormat</code> against <code>LOC.iana</code> (IANA timezone name); falls back to static <code>LOC.tz</code> or a longitude estimate</td><td>exact (per IANA db)</td></tr>
         <tr><td><code>moonLat()</code></td><td>ELP2000 latitude, 15 terms — used for eclipse geometry</td><td>±0.1°</td></tr>
         <tr><td><code>moonAlt()</code></td><td>Meeus GMST (cubic), normalised HA, topocentric altitude</td><td>±0.02°</td></tr>
-        <tr><td><code>getPlanetElongation()</code></td><td>Meeus Ch. 31 heliocentric → geocentric (Kepler, 5 iterations)</td><td>±3°</td></tr>
+        <tr><td><code>geoPlanetEcl()</code></td><td>JPL Keplerian elements (Standish &amp; Williams 1992) + Jupiter–Saturn perturbations, light time, precession to date, nutation, aberration</td><td>Mercury/Venus ≤ 0.02°, Mars ≤ 0.11°, Jupiter ≤ 0.07°, Saturn ≤ 0.12° (1900–2100, vs ERFA)</td></tr>
         <tr><td><code>calcVarjyam()</code></td><td>Per-nakshatra Varjyam window via backward/forward bisection of <code>getNkIdx</code>; start = G/60 of nakshatra duration, length = 4/60</td><td>±2 min</td></tr>
         <tr><td><code>getSkyPositions()</code></td><td>Sidereal longitudes of all 9 grahas + Lagna for the Sky tab; uses VSOP87/ELP2000 for Sun&amp;Moon, Meeus orbital elements for 5 visible planets, mean node for Rahu/Ketu, RAMC formula for Lagna</td><td>Sun/Moon ±0.01°; planets ±0.5–1°; Lagna ±0.05°</td></tr>
         <tr><td><code>vargaRashi()</code></td><td>Divisional chart placement for D-1 / 2 / 3 / 4 / 7 / 9 / 10 / 12 / 16 / 20 / 24 / 27 per Parashara rules</td><td>exact (rule-based)</td></tr>
         <tr><td><code>eclToHor()</code></td><td>Ecliptic (λ, β) → horizontal (alt, az) coords at observer; used by the Sky-tab viewing guide</td><td>±0.05°</td></tr>
         <tr><td><code>findRiseTime()</code></td><td>Steps forward and bisects the first 0°-altitude crossing for any body within 24 h</td><td>±30 s</td></tr>
-        <tr><td><code>computeBirthStar()</code></td><td>Resolves a participant's birth moment: date, time, location (city or lat/lon override), DST-aware tz via the birth city's IANA name; returns J + nakshatra/pada/rasi</td><td>exact</td></tr>
+        <tr><td><code>computeBirthStar()</code></td><td>Resolves a participant's birth moment: date, time, location (city or lat/lon override), DST-aware tz via the birth city's IANA name (for bare lat/lon: the nearest known city within 3°, else a stated longitude estimate); returns J + nakshatra/pada/rasi/lagna</td><td>exact</td></tr>
       </table>
       <div style="font-size:11px;color:var(--text-secondary);margin-top:10px;line-height:1.6;">
         <strong style="color:var(--text-primary);">Sidereal vs tropical:</strong>
@@ -698,7 +710,7 @@ button.action:hover{background:var(--bg-tertiary);}
         <tr><td>Jupiter (Guru)</td><td>&lt; 11° from Sun</td><td>Upanayana, initiation, new learning</td><td>20–30 days per year</td></tr>
       </table>
       <div style="font-size:11px;color:var(--text-secondary);margin-top:8px;">
-        Geocentric elongation computed via full inclination-corrected heliocentric → geocentric conversion (Meeus Ch. 31, Kepler's equation with 5 iterations). Accuracy ±3° → timing error ±3–5 days at period boundaries.
+        Geocentric elongation from JPL Keplerian elements (Standish &amp; Williams 1992) with Jupiter–Saturn perturbations, light time, precession, nutation and aberration. Accuracy better than 0.03° for Venus and 0.07° for Jupiter (1900–2100, measured against ERFA) → timing error well under a days at period boundaries.
       </div>
     </div>
   </details>
@@ -733,7 +745,7 @@ button.action:hover{background:var(--bg-tertiary);}
       </div>
       <div class="ab-elem">
         <div class="ab-el-name">Ashtakuta marriage compatibility <span class="ab-el-sub">8 kutas, 36 points</span></div>
-        <div class="ab-el-note">Collapsible standalone widget — pick two nakshatras (and optionally their padas) and the eight kutas are scored: <strong>Varna 1, Vasya 2, Tara 3, Yoni 4, Graha Maitri 5, Gana 6, Bhakuta 7, Nadi 8</strong>. Verdict at 28+ excellent / 18+ acceptable / 14+ marginal. <code>ashtakuta()</code> uses the YONI_MATRIX, GANA_MATRIX, FRIEND_MATRIX, NADI_OF_NAK, GANA_OF_NAK and VASYA_AMENABLE tables transcribed from Shri B.V. Raman's <em>Muhurtha</em>. <strong>Pada exception:</strong> when both padas are provided and nakshatra-level Nadi would score zero, the 108-pada boustrophedon table (<code>padaNadi(nakIdx,pada)</code>, Shri B.V. Raman p.74) is consulted — if the padas fall in different Nadi columns the Nadi dosha is considered neutralised and the full 8 points awarded.</div>
+        <div class="ab-el-note">Collapsible standalone widget — pick two nakshatras (and optionally their padas) and the eight kutas are scored: <strong>Varna 1, Vasya 2, Tara 3, Yoni 4, Graha Maitri 5, Gana 6, Bhakuta 7, Nadi 8</strong>. Verdict at 28+ excellent / 18+ acceptable / 14+ marginal. Following Shri B.V. Raman (Ch. IX): <strong>Dina</strong> counts the boy's star from the girl's only (remainder 2/4/6/8/0 → 3); <strong>Bhakuta</strong> by default scores 0 when the boy's rashi is 2nd–6th from the girl's, cancelled by a shared or mutually friendly rashi lord or by his odd/even-rashi rule. A <em>Bhakuta rule</em> selector switches to the North Indian rule (2/12, 5/9, 6/8 in either direction, same lord-friendship cancellation). The Rakshasa-bride exception (her star beyond the 14th from his) is noted but not scored. <code>ashtakuta()</code> uses the YONI_MATRIX, GANA_MATRIX, FRIEND_MATRIX, NADI_OF_NAK, GANA_OF_NAK and VASYA_AMENABLE tables transcribed from Shri B.V. Raman's <em>Muhurtha</em>. <strong>Pada exception:</strong> when both padas are provided and nakshatra-level Nadi would score zero, the 108-pada boustrophedon table (<code>padaNadi(nakIdx,pada)</code>, Shri B.V. Raman p.74) is consulted — if the padas fall in different Nadi columns the Nadi dosha is considered neutralised and the full 8 points awarded.</div>
       </div>
       <div class="ab-elem">
         <div class="ab-el-name">Lagna card <span class="ab-el-sub">strengthening the ascendant</span></div>
@@ -741,7 +753,7 @@ button.action:hover{background:var(--bg-tertiary);}
       </div>
       <div class="ab-elem">
         <div class="ab-el-name">Category muhurtha search <span class="ab-el-sub">Sky tab · collapsible card · ranked &amp; explained</span></div>
-        <div class="ab-el-note">The collapsible <strong>Search</strong> card on the Sky tab (the former Search tab) applies Shri B.V. Raman's per-category rules — <strong>Marriage (Ch. IX), Griha Pravesha &amp; Foundation (Ch. XII), Vidyarambha (Ch. XI), Travel (Ch. XIV), Business (Ch. X), Medical (Ch. XV), General</strong> — scoring each day by its nakshatra, tithi, vara, lunar masa, yoga, Vishti, Panchaka, Adhika masa, Moudhyam and eclipse status, then ranking by favourability. Each result carries a "Why this ranking" breakdown citing the rule applied; clicking a result sets the Sky charts to that day (the inner "Panchanga »" button opens the day detail). <strong>Every purpose</strong> (except the plain panchanga score) asks for the relevant participants' birth details — Bride &amp; Groom for marriage, up to 4 partners for business, a single person otherwise — entered as a star directly or computed from birth date/time and a city <em>or</em> lat/lon. Each computed birth moment is overlaid on both charts with a numbered mark (¹ ² ³ ⁴), and each person's <strong>Tarabala</strong> and <strong>Chandrabala</strong> are folded into the ranking; a couple's Ashtakuta total is shown once above the results.</div>
+        <div class="ab-el-note">The collapsible <strong>Search</strong> card on the Sky tab (the former Search tab) applies Shri B.V. Raman's per-category rules — <strong>Marriage (Ch. IX), Griha Pravesha &amp; Foundation (Ch. XII), Vidyarambha (Ch. XI), Travel (Ch. XIV), Business (Ch. X), Medical (Ch. XV), General</strong> — scoring each day by its nakshatra, tithi, vara, lunar masa, yoga, Vishti, Panchaka, Adhika masa, Moudhyam and eclipse status, then ranking by favourability. Each result carries a "Why this ranking" breakdown citing the rule applied; clicking a result sets the Sky charts to that day (the inner "Panchanga »" button opens the day detail). <strong>Every purpose</strong> (except the plain panchanga score) asks for the relevant participants' birth details — Bride &amp; Groom for marriage, up to 4 partners for business, a single person otherwise — entered as a star directly or computed from birth date/time and a city <em>or</em> lat/lon. Each computed birth moment is overlaid on both charts with a numbered mark (¹ ² ³ ⁴), and each person's <strong>Tarabala</strong> and <strong>Chandrabala</strong> are folded into the ranking; a couple's Ashtakuta total is shown once above the results. When at least one participant has birth data, each result also lists up to three <strong>most suitable time windows</strong> (12 min or longer, sampled every 4 min; sunrise to sunset, or to the next sunrise for marriage). A window excludes Rahu Kalam, Yamaganda, Gulika, Varjyam, Vishti, Lagna tyajya degrees, rejected nakshatra/pada/tithi/yoga, the category's avoided Panchaka (using the actual Lagna), a Lagna 8th from anyone's Janma Rasi or birth Lagna, and the marriage and travel house rules; the rest are ranked by rising sign, graha placement, Tarabala, Chandrabala and Abhijit. A star picked directly has no birth Lagna and an approximate Janma Rasi. Eclipse days get no window. Selecting a window sets the Sky charts to its middle.</div>
       </div>
       <div class="ab-elem">
         <div class="ab-el-name">Panchaka <span class="ab-el-sub">five-source vibration</span></div>
@@ -769,7 +781,7 @@ button.action:hover{background:var(--bg-tertiary);}
         <tr><td>Lahiri ayanamsha excludes nutation term</td><td>±10–15″ residual vs Swiss Ephemeris; well below nakshatra-boundary tolerance</td></tr>
         <tr><td>DST resolved via IANA timezone per CITIES entry</td><td>Cities in <code>CITIES</code> show correct DST/standard times; custom coordinates without an IANA name use a static offset and may be 1 h off during DST</td></tr>
         <tr><td>Sunrise zenith fixed at 90.833° (sea-level)</td><td>At elevated cities (Bengaluru, Kathmandu) sunrise may be 1–3 min early</td></tr>
-        <tr><td>Moudhyam elongation ±3°</td><td>Combustion period start/end off by ±3–5 days</td></tr>
+        <tr><td>Moudhyam elongation ≤ 0.07°</td><td>Combustion start/end within a few hours; the 10°/11° thresholds themselves vary between almanacs</td></tr>
         <tr><td>Eclipse classification is geocentric only</td><td>Solar eclipses near the central/partial limit may differ from path-of-totality maps; cross-check with NASA for high-stakes uses</td></tr>
         <tr><td>Solar eclipse visibility = "daytime at location"</td><td>True visibility requires the location to be on the eclipse path; consult authoritative maps</td></tr>
         <tr><td>Adhika/Nija detection near Sankranti boundary</td><td>Extremely rare mis-label (~once per decade)</td></tr>
@@ -787,7 +799,7 @@ button.action:hover{background:var(--bg-tertiary);}
       </div>
       <table class="ab-tbl">
         <tr><th>Defence</th><th>What it does</th></tr>
-        <tr><td><strong>Content-Security-Policy</strong></td><td>Restricts script/style/font/img sources. <code>connect-src 'none'</code> blocks any runtime exfiltration. <code>frame-ancestors 'none'</code> prevents clickjacking.</td></tr>
+        <tr><td><strong>Content-Security-Policy</strong></td><td>Restricts script/style/font/img sources. <code>connect-src 'none'</code> blocks any runtime exfiltration. Clickjacking protection (<code>frame-ancestors</code> / <code>X-Frame-Options</code>) only works as an HTTP header, so it is left to whoever hosts the file.</td></tr>
         <tr><td><strong>Subresource Integrity</strong></td><td>Tabler Icons CDN pinned to a SHA-384 hash — CDN compromise → browser refuses the file.</td></tr>
         <tr><td><strong>Referrer policy</strong></td><td><code>no-referrer</code> globally, so font/icon requests do not leak the page URL.</td></tr>
         <tr><td><strong>HTML escaping</strong></td><td>An <code>esc()</code> helper wraps every interpolation of <code>LOC.name</code> into HTML so a future code path that brings in untrusted location strings can't inject markup.</td></tr>
@@ -1238,6 +1250,16 @@ function jdFull(date){
   return Math.floor(365.25*(y+4716))+Math.floor(30.6001*(m+1))+d+B-1524.5;
 }
 function jdToLocal(J){return new Date((J-2440587.5)*86400000);}
+// YYYY-MM-DD from the Date's own calendar fields. toISOString() would give the
+// UTC date, which is the PREVIOUS day for local midnight east of Greenwich (IST).
+function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+// Calendar date and wall-clock time of instant J on the selected LOCATION's
+// clock (DST-aware via resolveTz) — not the browser's timezone.
+function locParts(J){
+  const ms=(J-2440587.5)*86400000,d=new Date(ms+resolveTz(new Date(ms))*60000);
+  return{y:d.getUTCFullYear(),m:d.getUTCMonth(),d:d.getUTCDate(),hh:d.getUTCHours(),mm:d.getUTCMinutes()};
+}
+function fmtJ(J){const p=locParts(J);return String(p.hh).padStart(2,'0')+':'+String(p.mm).padStart(2,'0');}
 function fmtT(d){if(!d)return'';return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
 function fmtMin(m){
   m=((m%1440)+1440)%1440;const h=Math.floor(m/60),mi2=Math.round(m%60);
@@ -1245,7 +1267,7 @@ function fmtMin(m){
   return String(h).padStart(2,'0')+':'+String(mi2).padStart(2,'0');
 }
 // Enhanced ephemeris: VSOP87 truncated for Sun (±0.003°), ELP2000/Meeus 59-term Moon (±0.01°),
-// plus geocentric Venus/Jupiter for Moudhyam detection (elongation ±3°).
+// planets via geoPlanetEcl() (JPL elements, ≤ 0.12° 1900–2100).
 // Swiss Ephemeris WASM integration (requiring a build step) is documented in §11.12 of the docs.
 function slong(J){
   const T=(J-2451545)/36525;
@@ -1289,35 +1311,93 @@ function ayan(J){return 23.85+(J-2451545)/36525*1.39644;}
 /* ─────────────────────────────────────────────────────────── */
 /*  PLANETARY POSITIONS & MOUDHYAM (Guru / Sukra combustion)  */
 /* ─────────────────────────────────────────────────────────── */
-// Orbital elements at J2000 (Meeus Table 31.A): L0°, dL°/century, a AU, e, M0°, dM°/century, i°, Ω₀°, dΩ°/century
-// Mean anomaly M = L − ϖ where ϖ = longitude of perihelion.
-const ORBELEMS={
-  mercury:{L0:252.2509,dL:149472.6746,a:0.387098,e:0.205635,M0:174.7948,dM:149472.5153,i:7.0040,Om0: 48.331,dOm:-0.1254},
-  venus:  {L0:181.9798,dL:58517.8157, a:0.72333, e:0.006772,M0:212.4487,dM:58517.8153, i:3.3947,Om0: 76.680,dOm: 0.9113},
-  earth:  {L0:100.4665,dL:36000.7698, a:1.00000, e:0.016709,M0:357.5291,dM:35999.0503, i:0,     Om0:  0,    dOm: 0},
-  mars:   {L0:355.4330,dL:19140.2999, a:1.52366, e:0.093405,M0:19.3870, dM:19139.8585, i:1.8497,Om0: 49.558,dOm:-0.2950},
-  jupiter:{L0: 34.3515,dL: 3034.9057, a:5.20260, e:0.048498,M0: 20.0202,dM: 3034.6960, i:1.3032,Om0:100.464,dOm: 1.0217},
-  saturn: {L0: 50.0775,dL: 1222.1138, a:9.55491, e:0.054509,M0:317.0207,dM: 1221.5515, i:2.4886,Om0:113.666,dOm: 0.8772},
+// Keplerian elements and rates per Julian century, mean ecliptic & equinox of J2000:
+// [a au, e, I°, L°, ϖ°, Ω°]. E.M. Standish & J.G. Williams (1992), "Keplerian
+// Elements for Approximate Positions of the Major Planets", JPL Solar System
+// Dynamics (ssd.jpl.nasa.gov/planets/approx_pos.html). Table 1 is fitted to
+// 1800–2050; Table 2a/2b covers 3000 BC – 3000 AD, and its 2b terms [b, c, s, f]
+// carry the ~900-year Jupiter–Saturn great inequality in the mean anomaly.
+const PLANET_T1={
+  mercury:[[0.38709927,0.20563593,7.00497902,252.25032350,77.45779628,48.33076593],[0.00000037,0.00001906,-0.00594749,149472.67411175,0.16047689,-0.12534081]],
+  venus:  [[0.72333566,0.00677672,3.39467605,181.97909950,131.60246718,76.67984255],[0.00000390,-0.00004107,-0.00078890,58517.81538729,0.00268329,-0.27769418]],
+  earth:  [[1.00000261,0.01671123,-0.00001531,100.46457166,102.93768193,0.0],[0.00000562,-0.00004392,-0.01294668,35999.37244981,0.32327364,0.0]],
+  mars:   [[1.52371034,0.09339410,1.84969142,-4.55343205,-23.94362959,49.55953891],[0.00001847,0.00007882,-0.00813131,19140.30268499,0.44441088,-0.29257343]],
 };
+const PLANET_T2={
+  mercury:[[0.38709843,0.20563661,7.00559432,252.25166724,77.45771895,48.33961819],[0,0.00002123,-0.00590158,149472.67486623,0.15940013,-0.12214182]],
+  venus:  [[0.72332102,0.00676399,3.39777545,181.97970850,131.76755713,76.67261496],[-0.00000026,-0.00005107,0.00043494,58517.81560260,0.05679648,-0.27274174]],
+  earth:  [[1.00000018,0.01673163,-0.00054346,100.46691572,102.93005885,-5.11260389],[-0.00000003,-0.00003661,-0.01337178,35999.37306329,0.31795260,-0.24123856]],
+  mars:   [[1.52371243,0.09336511,1.85181869,-4.56813164,-23.91744784,49.71320984],[0.00000097,0.00009149,-0.00724757,19140.29934243,0.45223625,-0.26852431]],
+  jupiter:[[5.20248019,0.04853590,1.29861416,34.33479152,14.27495244,100.29282654],[-0.00002864,0.00018026,-0.00322699,3034.90371757,0.18199196,0.13024619],[-0.00012452,0.06064060,-0.35635438,38.35125000]],
+  saturn: [[9.54149883,0.05550825,2.49424102,50.07571329,92.86136063,113.63998702],[-0.00003065,-0.00032044,0.00451969,1222.11494724,0.54179478,-0.25015002],[0.00025899,-0.13434469,0.87320147,38.35125000]],
+};
+// Table 1 is used inside its fitted span; Jupiter and Saturn always use Table 2.
+const T1_SPAN=[2378496.5,2470172.5];   // 1800-01-01 … 2050-12-31
+function planetElems(key,J){
+  return (PLANET_T1[key]&&J>=T1_SPAN[0]&&J<=T1_SPAN[1])?PLANET_T1[key]:PLANET_T2[key];
+}
+// Short-period Jupiter–Saturn perturbations in heliocentric longitude (degrees),
+// after P. Schlyter, "How to compute planetary positions". The 2Mj−5Ms
+// great-inequality term is left out: Table 2b already models it. Measured
+// against ERFA plan94 over 1900–2100 these cut the maximum error from 809″ to
+// 236″ (Jupiter) and 1385″ to 415″ (Saturn).
+function jsPerturbation(key,J){
+  const d=J-2451543.5,Mj=(19.8950+0.0830853001*d)*D2R,Ms=(316.9670+0.0334442282*d)*D2R;
+  const s=Math.sin,c=Math.cos,r=x=>x*D2R;
+  if(key==='jupiter')return -0.056*s(2*Mj-2*Ms+r(21))+0.042*s(3*Mj-5*Ms+r(21))-0.036*s(Mj-2*Ms)
+    +0.022*c(Mj-Ms)+0.023*s(2*Mj-3*Ms+r(52))-0.016*s(Mj-5*Ms-r(69));
+  if(key==='saturn')return -0.229*c(2*Mj-4*Ms-r(2))+0.119*s(Mj-2*Ms-r(3))
+    +0.046*s(2*Mj-6*Ms-r(69))+0.014*s(Mj-3*Ms+r(32));
+  return 0;
+}
+// Heliocentric ecliptic position (au, J2000 frame) at Julian Day J.
+function helioXYZ(key,J){
+  const t=planetElems(key,J),T=(J-2451545)/36525;
+  const[a,e,I,L,w,O]=t[0].map((v,i)=>v+t[1][i]*T);
+  let M=L-w;
+  if(t[2]){const[b,c,s,f]=t[2];M+=b*T*T+c*Math.cos(f*T*D2R)+s*Math.sin(f*T*D2R);}
+  const Mr=(nm(M+180)-180)*D2R;
+  let E=Mr+e*Math.sin(Mr);
+  for(let i=0;i<8;i++)E-=(E-e*Math.sin(E)-Mr)/(1-e*Math.cos(E));
+  const xp=a*(Math.cos(E)-e),yp=a*Math.sqrt(1-e*e)*Math.sin(E);
+  const om=(w-O)*D2R,Or=O*D2R,Ir=I*D2R;
+  const co=Math.cos(om),so=Math.sin(om),cO=Math.cos(Or),sO=Math.sin(Or),cI=Math.cos(Ir),sI=Math.sin(Ir);
+  let x=(co*cO-so*sO*cI)*xp+(-so*cO-co*sO*cI)*yp;
+  let y=(co*sO+so*cO*cI)*xp+(-so*sO+co*cO*cI)*yp;
+  const z=(so*sI)*xp+(co*sI)*yp;
+  const dl=jsPerturbation(key,J)*D2R;
+  if(dl){const cs=Math.cos(dl),sn=Math.sin(dl);[x,y]=[x*cs-y*sn,x*sn+y*cs];}
+  return{x,y,z};
+}
+// Apparent geocentric ecliptic longitude and latitude (degrees, tropical, mean
+// ecliptic of date) for mercury…saturn. Steps: heliocentric planet at the
+// light-time-retarded instant minus the Earth (EM barycentre), then J2000 → date
+// by IAU 2006 general precession in longitude, plus the same nutation term as
+// slong() and annual aberration. Error vs ERFA plan94 + IAU 2006/2000A, 1900–2100:
+// Mercury ≤ 54″, Venus ≤ 79″, Mars ≤ 400″, Jupiter ≤ 236″, Saturn ≤ 415″.
+function geoPlanetEcl(key,J){
+  const T=(J-2451545)/36525,E=helioXYZ('earth',J);
+  let g=null,tau=0;
+  for(let i=0;i<3;i++){
+    const p=helioXYZ(key,J-tau);
+    g={x:p.x-E.x,y:p.y-E.y,z:p.z-E.z};
+    tau=0.0057755183*Math.hypot(g.x,g.y,g.z);           // light time, days per au
+  }
+  const bet=Math.atan2(g.z,Math.hypot(g.x,g.y))*R2D;
+  const prec=(5028.796195*T+1.1054348*T*T)/3600;
+  const Om=nm(125.04452-1934.136261*T)*D2R;
+  let lam=Math.atan2(g.y,g.x)*R2D+prec-0.00478*Math.sin(Om);
+  const sunLon=Math.atan2(-E.y,-E.x)*R2D+prec;
+  lam+=-20.49552/3600*Math.cos((sunLon-lam)*D2R)/Math.cos(bet*D2R);
+  return{lon:nm(lam),lat:bet};
+}
 // Moudhyam (combustion) thresholds in degrees of elongation from the Sun.
 // Traditional Hindu astronomy: Sukra (Venus) < 10°, Guru (Jupiter) < 11°.
 const MOUDHYAM_THRESH={venus:10,jupiter:11};
 
-function helioXYZ(el,T){
-  const Lr=nm(el.L0+el.dL*T)*D2R,Mr=nm(el.M0+el.dM*T)*D2R,e=el.e;
-  let E=Mr+e*Math.sin(Mr);
-  for(let i=0;i<5;i++)E-=(E-e*Math.sin(E)-Mr)/(1-e*Math.cos(E));
-  const nu=2*Math.atan2(Math.sqrt(1+e)*Math.sin(E/2),Math.sqrt(1-e)*Math.cos(E/2));
-  const Om=nm(el.Om0+el.dOm*T)*D2R,ir=el.i*D2R,wt=Lr-Mr,u=nu+wt-Om;
-  const r=el.a*(1-e*Math.cos(E));
-  return{x:r*(Math.cos(Om)*Math.cos(u)-Math.sin(Om)*Math.sin(u)*Math.cos(ir)),
-         y:r*(Math.sin(Om)*Math.cos(u)+Math.cos(Om)*Math.sin(u)*Math.cos(ir)),
-         z:r*Math.sin(u)*Math.sin(ir)};
-}
+// Elongation in longitude from the Sun (degrees, 0…180).
 function getPlanetElongation(key,J){
-  const T=(J-2451545)/36525,p=helioXYZ(ORBELEMS[key],T),e=helioXYZ(ORBELEMS.earth,T);
-  const gLon=nm(Math.atan2(p.y-e.y,p.x-e.x)*R2D),sl=slong(J);
-  const d=nm(gLon-sl);return d>180?360-d:d;
+  const d=nm(geoPlanetEcl(key,J).lon-slong(J));return d>180?360-d:d;
 }
 function getMoudhyam(J){
   const r={};
@@ -1332,16 +1412,14 @@ function getMoudhyam(J){
 /*  PLANETARY LONGITUDES (Sky tab) + ASCENDANT + VARGA         */
 /* ─────────────────────────────────────────────────────────── */
 // Geocentric ecliptic longitude (tropical, apparent) for a planet by key.
-// Mercury/Venus/Mars/Jupiter/Saturn via helio→geo subtraction; Sun via slong;
-// Moon via mlong; lunar nodes via Meeus mean-node formula.
+// Mercury…Saturn via geoPlanetEcl(); Sun via slong; Moon via mlong; lunar
+// nodes via the Meeus mean-node formula.
 function geoPlanetLon(key,J){
   if(key==='sun')return slong(J);
   if(key==='moon')return mlong(J);
   if(key==='rahu'){const T=(J-2451545)/36525;return nm(125.04452-1934.136261*T);}
   if(key==='ketu')return nm(geoPlanetLon('rahu',J)+180);
-  const T=(J-2451545)/36525;
-  const p=helioXYZ(ORBELEMS[key],T),e=helioXYZ(ORBELEMS.earth,T);
-  return nm(Math.atan2(p.y-e.y,p.x-e.x)*R2D);
+  return geoPlanetEcl(key,J).lon;
 }
 // Retrograde detection: compute apparent geocentric longitude at J and J+0.5d,
 // account for 360° wrap, return true if the planet's longitude decreased.
@@ -1587,9 +1665,13 @@ function mitraStars(B){
 // reckoning is consulted as a classical exception: if the padas fall in different
 // Nadi columns, Nadi dosha is considered neutralised and the full 8 points awarded.
 // Each nakshatra spans 13°20' so the rashi is floor(N * 13.333 / 30) = floor(N*4/9).
-function ashtakuta(boyNak,girlNak,boyPada,girlPada){
-  const boyRashi=Math.floor(boyNak*NAK_SPAN/30)%12;
-  const girlRashi=Math.floor(girlNak*NAK_SPAN/30)%12;
+// bhakutaRule: 'raman' (default, Muhurtha Ch. IX) or 'north' (common North Indian).
+function ashtakuta(boyNak,girlNak,boyPada,girlPada,bhakutaRule){
+  const rule=bhakutaRule==='north'?'north':'raman';
+  // Nine nakshatras straddle two rashis, so the pada decides the Janma Rasi
+  // (9 padas per rashi). Without a pada the nakshatra's first pada is used.
+  const rashiOf=(n,pd)=>Math.floor((n*4+((Number.isFinite(pd)&&pd>=1&&pd<=4)?pd-1:0))/9)%12;
+  const boyRashi=rashiOf(boyNak,boyPada),girlRashi=rashiOf(girlNak,girlPada);
 
   // 1. Varna (max 1) — boy's varna should be ≥ girl's
   const bVarna=VARNA_BY_RASHI[boyRashi],gVarna=VARNA_BY_RASHI[girlRashi];
@@ -1606,7 +1688,8 @@ function ashtakuta(boyNak,girlNak,boyPada,girlPada){
   // 3. Tara/Dina (max 3) — bidirectional 9-tara check; 1.5 pts per favourable direction
   const tBoyFromGirl=taraInfo(girlNak,boyNak);
   const tGirlFromBoy=taraInfo(boyNak,girlNak);
-  const taraScore=(tBoyFromGirl.good?1.5:0)+(tGirlFromBoy.good?1.5:0);
+  // Raman Ch. IX: count the boy's star from the girl's only; remainder 2,4,6,8,0 → 3.
+  const taraScore=tBoyFromGirl.good?3:0;
 
   // 4. Yoni (max 4) — animal-pairing matrix
   const bY=YONI_OF_NAK[boyNak],gY=YONI_OF_NAK[girlNak];
@@ -1619,23 +1702,35 @@ function ashtakuta(boyNak,girlNak,boyPada,girlPada){
   else{
     const f1=FRIEND_MATRIX[bL][gL],f2=FRIEND_MATRIX[gL][bL];
     const both=f1+f2;
-    if(both===2)grahaScore=5;             // both friends
+    if(f1*f2===-1)grahaScore=0.5;         // one friend, one enemy
+    else if(both===2)grahaScore=5;             // both friends
     else if(both===1)grahaScore=4;        // one friend, one neutral
     else if(both===0)grahaScore=3;        // both neutral
     else if(both===-1)grahaScore=1;       // one neutral, one enemy
-    else if(both===-2)grahaScore=0;       // both enemies
-    else grahaScore=0.5;                  // one friend, one enemy
+    else grahaScore=0;                    // both enemies
   }
 
   // 6. Gana (max 6) — temperament
   const bG=GANA_OF_NAK[boyNak],gG=GANA_OF_NAK[girlNak];
-  const ganaScore=GANA_MATRIX[bG][gG];
+  let ganaScore=GANA_MATRIX[bG][gG],ganaException=false;
+  // Raman: a Rakshasa bride's evil may be ignored if her star is beyond the 14th from the groom's.
+  if(ganaScore===0&&gG===2&&bG!==2&&tGirlFromBoy.count>14)ganaException=true;  // noted, not scored: his own example keeps Gana at 0
 
   // 7. Bhakuta / Rasi (max 7) — rashi distance avoidance
   // Bad: 2/12 (diff 1 or 11) and 6/8 (diff 5 or 7).
-  const dB=(boyRashi-girlRashi+12)%12;
-  const bad=dB===1||dB===5||dB===7||dB===11;
-  const bhakutaScore=bad?0:7;
+  const dB=(boyRashi-girlRashi+12)%12,nFromGirl=dB+1;   // boy's rashi counted from girl's (1..12)
+  // Raman: boy 2nd–6th from girl is evil; 7th–12th and same rashi good.
+  // North Indian: 2/12, 5/9 and 6/8 evil in either direction.
+  let bad=rule==='north'?[2,12,5,9,6,8].includes(nFromGirl):(nFromGirl>=2&&nFromGirl<=6);
+  let bhakutaCancel='';
+  if(bad){
+    const lb=RASHI_LORD[boyRashi],lg=RASHI_LORD[girlRashi];
+    if(lb===lg)bhakutaCancel='both rashis have the same lord';
+    else if(FRIEND_MATRIX[lb][lg]===1&&FRIEND_MATRIX[lg][lb]===1)bhakutaCancel='the rashi lords are mutual friends';
+    else if(rule==='raman'&&nFromGirl===6&&girlRashi%2===0)bhakutaCancel='girl\'s rashi is odd, so the 6th from it is friendly';
+    else if(rule==='raman'&&nFromGirl===2&&girlRashi%2===1)bhakutaCancel='girl\'s rashi is even, so the 2nd from it is friendly';
+  }
+  const bhakutaScore=bad&&!bhakutaCancel?0:7;
 
   // 8. Nadi (max 8) — same nadi → 0, different → 8
   const bN=NADI_OF_NAK[boyNak],gN=NADI_OF_NAK[girlNak];
@@ -1667,8 +1762,8 @@ function ashtakuta(boyNak,girlNak,boyPada,girlPada){
     tara:{score:taraScore,max:3,boyFromGirl:tBoyFromGirl,girlFromBoy:tGirlFromBoy},
     yoni:{score:yoniScore,max:4,boy:YONI_NAMES[bY],girl:YONI_NAMES[gY]},
     graha:{score:grahaScore,max:5,boyLord:PLANET_NAMES[bL],girlLord:PLANET_NAMES[gL]},
-    gana:{score:ganaScore,max:6,boy:GANA_NAMES[bG],girl:GANA_NAMES[gG]},
-    bhakuta:{score:bhakutaScore,max:7,rashiDiff:dB},
+    gana:{score:ganaScore,max:6,boy:GANA_NAMES[bG],girl:GANA_NAMES[gG],exception:ganaException},
+    bhakuta:{score:bhakutaScore,max:7,rashiDiff:dB,nFromGirl,rule,bad,cancelled:bhakutaCancel},
     nadi:{score:nadiScore,max:8,boy:NADI_NAMES[bN],girl:NADI_NAMES[gN],
           padaException:nadiExceptionFromPada,
           boyPadaNadi:Number.isFinite(boyPada)?NADI_NAMES[padaNadi(boyNak,boyPada)]:null,
@@ -1930,7 +2025,7 @@ function categoryDayScore(p,catKey,participants,eclipseToday){
     if(!Number.isFinite(pt.nak))continue;
     const t=taraInfo(pt.nak,dayNak);
     const soft=t.cycle===1?1:t.cycle===2?0.5:0.15;
-    if(t.idx===0){ // Janma
+    if(t.count===1){ // Janma star itself
       if(cat.janmaNakAvoid)add(-6,`${pt.label}: day is their Janma nakshatra — avoided for travel`);
       else add(0,`${pt.label}: Janma nakshatra — acceptable for nuptials/upanayana-type rites, but the first ~3 h of the star are set aside`);
     }
@@ -1946,9 +2041,189 @@ function categoryDayScore(p,catKey,participants,eclipseToday){
   return{score,reasons};
 }
 
+// Rising signs per category (0=Mesha), transcribed from each category's lagnaNote.
+const LAGNA_PREF={
+  marriage:{best:[2,5,6]},
+  grihapravesha:{best:[1,4,7,10]},
+  foundation:{best:[1,4,7,10]},
+  education:{best:[2,5,8,11],avoid:[1,4,7,10]},
+  travel:{best:[0,1,3,4,6,8]},
+  business:{},
+  medical:{best:[0,3,6,9]},
+  general:{},
+};
+const WIN_STEP=4;   // minutes between sampled instants
+const WIN_MIN=12;   // shortest window worth listing (minutes)
+
+// Judge one instant. Returns {block:'reason'} when the instant must be rejected,
+// otherwise {score, good:[], care:[], lagna}. `ctx` holds the day's fixed data.
+function judgeMoment(J,ctx){
+  const{cat,catKey,participants}=ctx;
+  const inSpan=a=>J>=a[0]&&J<a[1];
+  if(inSpan(ctx.rahu))return{block:'Rahu Kalam'};
+  if(inSpan(ctx.yama))return{block:'Yamaganda'};
+  if(inSpan(ctx.gulika))return{block:'Gulika'};
+  if(ctx.varjyam.some(inSpan))return{block:'Varjyam'};
+  const ay=ayan(J),sl=slong(J),ml=mlong(J),diff=nm(ml-sl);
+  const tIdx=Math.floor(diff/12),tithi=TI[tIdx];
+  const moonSid=nm(ml-ay),np=nakAndPada(moonSid);
+  const ascLon=nm(ascendantTropical(J,ctx.lat,ctx.lon)-ay);
+  if(np.invalid||!tithi||!Number.isFinite(ascLon))return{block:'calculation unavailable'};
+  const nIdx=np.nIdx,nakName=NK[nIdx].name,rules=cat.nak||{};
+  const kIdx=Math.floor(diff/6);
+  if(kIdx>0&&kIdx<57&&KR[(kIdx-1)%7].name==='Vishti')return{block:'Vishti karana'};
+  if((rules.avoid||cat.avoid||[]).includes(nIdx))return{block:nakName+' nakshatra is avoided'};
+  if(rules.unlistedAvoid&&!(rules.best||[]).includes(nIdx)&&!(rules.mid||[]).includes(nIdx))return{block:nakName+' nakshatra is not sanctioned'};
+  if((cat.padaAvoid||[]).some(a=>a.nak===nIdx&&a.pada===np.pada))return{block:nakName+' pada '+np.pada+' is rejected'};
+  const t=cat.tithiFn?cat.tithiFn({tithi}):{q:'ok'};
+  if(t.q==='avoid')return{block:tithi.pak+' '+tithi.name+' tithi is avoided'};
+  const yoga=YG[Math.floor(nm(sl+ml-2*ay)/(360/27))%27];
+  if((cat.yogaAvoid||[]).includes(yoga.n))return{block:yoga.name+' yoga is rejected'};
+  if(lagnaTyajya(ascLon))return{block:'Lagna tyajya degrees'};
+
+  const lagna=Math.floor(ascLon/30)%12;
+  const house=k=>((Math.floor(nm(geoPlanetLon(k,J)-ay)/30)-lagna+12)%12)+1;
+  const H={};for(const k of['sun','mars','mercury','jupiter','venus','saturn','rahu','ketu'])H[k]=house(k);
+  H.moon=((Math.floor(moonSid/30)-lagna+12)%12)+1;
+  const pk=panchaka(tIdx+1,ctx.weekday+1,nIdx+1,lagna+1);
+  if((cat.panchakaAvoid||[]).includes(pk.remainder))return{block:pk.name};
+  if(catKey==='marriage'){
+    if(Object.values(H).includes(7))return{block:'7th house occupied'};
+    if(H.mars===8)return{block:'Mars in the 8th'};
+    if(H.venus===6)return{block:'Venus in the 6th'};
+  }
+
+  let score=0;const good=[],care=[];
+  const add=(d,txt)=>{score+=d;if(txt)(d>0?good:care).push(txt);};
+  // Participants: birth-chart checks against this instant.
+  for(const pt of participants){
+    if(Number.isFinite(pt.rasi)&&((lagna-pt.rasi+12)%12)===7)return{block:'Lagna is 8th from '+pt.label+'’s Janma Rasi'};
+    if(Number.isFinite(pt.lagna)){
+      const rel=((lagna-pt.lagna+12)%12)+1;
+      if(rel===8)return{block:'Lagna is 8th from '+pt.label+'’s birth Lagna'};
+      if(catKey==='travel'&&[5,7,9].includes(rel))return{block:'Lagna is '+rel+'th from '+pt.label+'’s birth Lagna'};
+    }
+    const tara=taraInfo(pt.nak,nIdx);
+    if(tara.count===1){
+      if(cat.janmaNakAvoid)return{block:pt.label+'’s Janma nakshatra'};
+      // First 7 ghatis (168 min) of one's own birth star are set aside.
+      if(ctx.nakStart(J,nIdx)>J-168/1440)return{block:'first 7 ghatis of '+pt.label+'’s Janma star'};
+    } else if(tara.good)add(6,pt.label+': '+tara.name+' tara');
+    else add(-Math.round(10*(tara.cycle===1?1:tara.cycle===2?0.5:0.15)),pt.label+': '+tara.name+' tara');
+    if(Number.isFinite(pt.rasi)){
+      const rel=((Math.floor(moonSid/30)-pt.rasi+12)%12)+1;
+      if([6,8,12].includes(rel))add(-8,pt.label+': Moon '+rel+'th from Janma Rasi');
+      else add(3,pt.label+': Chandrabala');
+    }
+  }
+  const pref=LAGNA_PREF[catKey]||{};
+  if((pref.best||[]).includes(lagna))add(15,RASHI[lagna]+' is a preferred rising sign');
+  else if((pref.avoid||[]).includes(lagna))add(-12,RASHI[lagna]+' is a set-aside rising sign');
+  const names=keys=>keys.map(k=>GRAHAS.find(g=>g.key===k).name).join(', ');
+  const ben=['jupiter','venus','mercury'],mal=['sun','mars','saturn','rahu','ketu'];
+  const ben1=ben.filter(k=>H[k]===1);if(ben1.length)add(8,names(ben1)+' in Lagna');
+  const mal1=mal.filter(k=>H[k]===1);if(mal1.length)add(-10,names(mal1)+' in Lagna');
+  const ken=['jupiter','venus'].filter(k=>[4,7,10].includes(H[k]));if(ken.length)add(5,names(ken)+' in a kendra');
+  const m311=mal.filter(k=>H[k]===3||H[k]===11);if(m311.length)add(3,names(m311)+' in 3rd/11th');
+  if(mal.some(k=>H[k]===12)&&mal.some(k=>H[k]===2))add(-6,'Lagna hemmed between malefics');
+  if(catKey==='travel'&&[3,6,9,12].includes(H.moon))add(4,'Moon in '+H.moon+'th from Lagna');
+  if(pk.good)add(4,'no Panchaka dosha');else add(-3,pk.name);
+  if(t.q==='best')add(4,tithi.name+' tithi');
+  if((rules.best||[]).includes(nIdx))add(6,nakName+' nakshatra');
+  if(inSpan(ctx.abhijit))add(8,'Abhijit muhurta');
+  if(catKey==='education'&&J<ctx.noon)add(4,'forenoon');
+  return{score,good,care,lagna};
+}
+
+// Best time windows of one day for a category and its participants.
+// Marriage scans sunrise → next sunrise (night lagnas are used); all other
+// purposes scan sunrise → sunset. Returns {windows:[{from,to,score,lagna,good,care}], blockers, polar}.
+function suitableWindows(date,catKey,participants,top=3){
+  const cat=MUHURTA_CATS[catKey];
+  const none={windows:[],blockers:[],polar:false};
+  const people=(participants||[]).filter(p=>Number.isFinite(p.nak));
+  if(!cat||!people.length)return none;
+  const st=getSunTimes(date,LOC.lat,LOC.lon);
+  if(st.polar)return{...none,polar:true};
+  const J0=jd(date)-0.5,at=min=>J0+(min-st.tz)/1440;
+  const rise=at(st.sunrise),dayLen=((st.sunset-st.sunrise)+1440)%1440,set=rise+dayLen/1440;
+  const part=dayLen/8/1440,seg=n=>[rise+(n-1)*part,rise+n*part];
+  const noon=rise+dayLen/2880,half=dayLen/30/1440;
+  const weekday=date.getDay();
+  const varjyam=[];
+  for(const from of[rise-1,rise]){
+    for(const v of calcVarjyam(from,st.tz,J0))varjyam.push([v.Js,v.Je]);
+  }
+  let nakCache={idx:-1,start:null};
+  const ctx={cat,catKey,participants:people,lat:LOC.lat,lon:LOC.lon,weekday,varjyam,noon,
+    rahu:seg(VA[weekday].rahu),yama:seg(YAMAGANDA[weekday]),gulika:seg(GULIKA[weekday]),
+    abhijit:[noon-half,noon+half],
+    nakStart:(J,idx)=>{if(nakCache.idx!==idx)nakCache={idx,start:findStartJD(getNkIdx,J)};return nakCache.start??-Infinity;}};
+  const end=catKey==='marriage'?rise+1:set;
+  const runs=[],blocked={};let run=null;
+  const n=Math.floor((end-rise)*1440/WIN_STEP);
+  for(let i=0;i<=n;i++){
+    const J=rise+i*WIN_STEP/1440,m=judgeMoment(J,ctx);
+    if(m.block){blocked[m.block]=(blocked[m.block]||0)+1;run=null;continue;}
+    const key=m.lagna+'|'+m.score+'|'+m.good.join()+'|'+m.care.join();
+    if(run&&run.key===key)run.to=J;
+    else{run={key,from:J,to:J,...m};runs.push(run);}
+  }
+  // Wall-clock label in the location's timezone (offset taken at that instant).
+  const label=J=>{
+    const min=Math.round((J-J0)*1440+resolveTz(jdToLocal(J)));
+    const d=new Date(date.getFullYear(),date.getMonth(),date.getDate()+Math.floor(min/1440),12);
+    const p2=v=>String(v).padStart(2,'0');
+    return{time:fmtMin(min),date:d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate()),nextDay:min>=1440};
+  };
+  const windows=runs.filter(r=>(r.to-r.from)*1440>=WIN_MIN-0.01)
+    .sort((a,b)=>b.score-a.score||(b.to-b.from)-(a.to-a.from))
+    .slice(0,top)
+    .map(r=>({Jfrom:r.from,Jto:r.to,from:label(r.from),to:label(r.to),mid:label((r.from+r.to)/2),score:r.score,lagna:r.lagna,good:r.good,care:r.care}));
+  const blockers=Object.entries(blocked).sort((a,b)=>b[1]-a[1]).slice(0,3).map(e=>e[0]);
+  return{windows,blockers,polar:false};
+}
+
+// Result-card block listing the windows (empty string without birth data).
+function windowsHTML(date,catKey,participants,eclipse){
+  if(!participants.length)return'';
+  const wrap=inner=>`<div class="res-windows" onclick="event.stopPropagation();" style="margin-top:7px;padding:7px 9px;background:var(--bg-secondary);border-radius:var(--radius-md);font-size:11px;color:var(--text-secondary);cursor:default;">${inner}</div>`;
+  if(eclipse)return wrap('No time window suggested on an eclipse day.');
+  const r=suitableWindows(date,catKey,participants);
+  if(r.polar)return wrap('No time window: the Sun does not rise or set at this location on this date.');
+  if(!r.windows.length)return wrap(`No window of ${WIN_MIN}+ minutes clears every check on this day${r.blockers.length?' — mainly: '+esc(r.blockers.join('; ')):''}.`);
+  const t=x=>x.time+(x.nextDay?' (next day)':'');
+  return wrap(`<div style="font-weight:500;color:var(--text-primary);margin-bottom:3px;">Most suitable times — best first</div>`+
+    r.windows.map(w=>`<div style="margin-top:4px;">
+      <button class="ybtn res-win" style="font-size:11px;padding:2px 8px;" onclick="event.stopPropagation();viewSkyResult('${w.mid.date}','${w.mid.time}','${ymd(date)}')" title="Show the charts for the middle of this window">${t(w.from)} – ${t(w.to)}</button>
+      <span style="color:var(--text-primary);">${esc(RASHI[w.lagna])} Lagna</span>
+      <div style="font-size:10px;line-height:1.6;"><span style="color:var(--success-text);">${esc(w.good.join(' · '))}</span>${w.care.length?` <span style="color:var(--warn-text);">· care: ${esc(w.care.join(' · '))}</span>`:''}</div>
+    </div>`).join(''));
+}
+
+// UTC offset (minutes) of an IANA zone at a given instant, or null.
+function ianaOffset(iana,date){
+  try{
+    const tzn=new Intl.DateTimeFormat('en-US',{timeZone:iana,timeZoneName:'longOffset'}).formatToParts(date).find(x=>x.type==='timeZoneName');
+    if(!tzn)return null;
+    const m=tzn.value.match(/GMT([+-])(\d+)(?::(\d+))?/);
+    if(m)return(m[1]==='-'?-1:1)*(parseInt(m[2],10)*60+parseInt(m[3]||'0',10));
+    return /^GMT$/i.test(tzn.value)?0:null;
+  }catch(e){return null;}
+}
+function fmtOffset(min){const a=Math.abs(min);return(min<0?'−':'+')+Math.floor(a/60)+':'+String(a%60).padStart(2,'0');}
+// Nearest entry of CITIES (built-in or saved) within maxDeg degrees, else null.
+function nearestCity(lat,lon,maxDeg){
+  let best=null,bd=Infinity;
+  for(const c of CITIES){
+    const dLon=((c.lon-lon+540)%360)-180,d=Math.hypot(c.lat-lat,dLon*Math.cos(lat*D2R));
+    if(d<bd){bd=d;best=c;}
+  }
+  return bd<=maxDeg?best:null;
+}
 // Compute a full birth moment from date/time and a location (city OR lat/lon),
 // with the same DST-aware timezone resolution as the rest of the Sky tab.
-// Location priority: explicit lat+lon (tz from longitude) > city (tz/iana from
+// Location priority: explicit lat+lon (tz: chosen city > nearest city ≤3° > longitude) > city (tz/iana from
 // CITIES) > the primary LOC. Returns {J, lat, lon, nIdx, pada, rasi} or null.
 function computeBirthStar(dateStr,timeStr,cityName,latRaw,lonRaw){
   if(!dateStr||!timeStr)return null;
@@ -1956,30 +2231,33 @@ function computeBirthStar(dateStr,timeStr,cityName,latRaw,lonRaw){
   if(!Number.isFinite(hh)||!Number.isFinite(mm)||hh<0||hh>23||mm<0||mm>59)return null;
   const dt=new Date(dateStr+'T'+String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')+':00');
   if(isNaN(dt.getTime()))return null;
-  let lat=null,lon=null,tz=null,iana=null;
+  // Place and timezone. Coordinates take their timezone from, in order: the
+  // chosen birth city; else the nearest known city within 3°; else a longitude
+  // estimate (15 min off for India). tzNote says which was used.
+  let lat=null,lon=null,tzCity=null,tzNote='';
+  const chosen=cityName?CITIES.find(x=>x.name===cityName):null;
   if(latRaw!==undefined&&latRaw!==''&&lonRaw!==undefined&&lonRaw!==''){
     const la=parseFloat(latRaw),lo=parseFloat(lonRaw);
     if(!isFinite(la)||!isFinite(lo)||la<-90||la>90||lo<-180||lo>180)return null;
-    lat=la;lon=lo;tz=tzFromLon(lo);
+    lat=la;lon=lo;
+    tzCity=chosen||nearestCity(la,lo,3);
+    if(tzCity&&!chosen)tzNote=`timezone of nearest city, ${tzCity.name}`;
+    if(!tzCity)tzNote=`timezone estimated from longitude (UTC${fmtOffset(tzFromLon(lo))}); pick a birth city to set it exactly`;
+  } else if(chosen){lat=chosen.lat;lon=chosen.lon;tzCity=chosen;}
+  else{lat=LOC.lat;lon=LOC.lon;tzCity=LOC;}
+  const hhmm=hh*60+mm;
+  let tz=tzCity&&typeof tzCity.tz==='number'?tzCity.tz:tzFromLon(lon);
+  if(tzCity&&tzCity.iana){
+    // Read the DST-aware offset at the birth instant itself (two passes settle it).
+    const [Y,Mo,Dd]=dateStr.split('-').map(Number);
+    for(let i=0;i<2;i++){const o=ianaOffset(tzCity.iana,new Date(Date.UTC(Y,Mo-1,Dd,0,hhmm-tz)));if(o!==null)tz=o;}
   }
-  if(lat===null){
-    const c=cityName?CITIES.find(x=>x.name===cityName):null;
-    if(c){lat=c.lat;lon=c.lon;tz=c.tz;iana=c.iana;}
-    else{lat=LOC.lat;lon=LOC.lon;tz=LOC.tz;iana=LOC.iana;}
-  }
-  if(iana){
-    try{
-      const parts=new Intl.DateTimeFormat('en-US',{timeZone:iana,timeZoneName:'longOffset'}).formatToParts(dt);
-      const tzn=parts.find(x=>x.type==='timeZoneName');
-      if(tzn){const m=tzn.value.match(/GMT([+-])(\d+)(?::(\d+))?/);if(m){tz=(m[1]==='-'?-1:1)*(parseInt(m[2],10)*60+parseInt(m[3]||'0',10));}else if(/^GMT$/i.test(tzn.value))tz=0;}
-    }catch(e){}
-  }
-  if(typeof tz!=='number')tz=tzFromLon(lon);
-  const J=jd(dt)-0.5+((hh*60+mm)-tz)/1440;
+  const J=jd(dt)-0.5+(hhmm-tz)/1440;
   const moonSid=nm(mlong(J)-ayan(J));
   const np=nakAndPada(moonSid);
   if(np.invalid)return null;
-  return{J,lat,lon,nIdx:np.nIdx,pada:np.pada,rasi:Math.floor(moonSid/30)%12};
+  const lagna=Math.floor(nm(ascendantTropical(J,lat,lon)-ayan(J))/30)%12;
+  return{J,lat,lon,tz,tzNote,nIdx:np.nIdx,pada:np.pada,rasi:Math.floor(moonSid/30)%12,lagna};
 }
 
 // Compute the (sidereal) nakshatra index and pada (1..4) for a given sidereal Moon longitude.
@@ -2049,7 +2327,7 @@ function findMoudhyamEnd(date,key){
     if(getPlanetElongation(key,J0+i)>=thresh){
       let lo=J0+i-1,hi=J0+i;
       for(let k2=0;k2<20;k2++){const m=(lo+hi)/2;getPlanetElongation(key,m)<thresh?lo=m:hi=m;}
-      return jdToLocal(hi);
+      const lp=locParts(hi);return new Date(lp.y,lp.m,lp.d,lp.hh,lp.mm);
     }
   }
   return null;
@@ -2063,7 +2341,7 @@ function getSunTimes(date,lat,lon){
   const y2=Math.tan(oblR/2)**2;
   const eot=4*((y2*Math.sin(2*L0r)-2*e*Math.sin(Mr)+4*e*y2*Math.sin(Mr)*Math.cos(2*L0r)-0.5*y2*y2*Math.sin(4*L0r)-1.25*e*e*Math.sin(2*Mr))*R2D);
   const cosH=(Math.cos(90.833*D2R)-Math.sin(lat*D2R)*sinDec)/(Math.cos(lat*D2R)*Math.cos(dec));
-  if(Math.abs(cosH)>1)return{sunrise:6*60,sunset:18*60,solarNoon:12*60};
+  if(Math.abs(cosH)>1)return{sunrise:6*60,sunset:18*60,solarNoon:12*60,tz:resolveTz(date),polar:true};
   const H=Math.acos(cosH)*R2D,nu=720-4*lon-eot;
   // DST-aware: resolveTz(date) consults LOC.iana via Intl.DateTimeFormat so March-
   // November summer dates in US/EU locations show EDT/BST etc.; only when no iana
@@ -2074,11 +2352,13 @@ function getSunTimes(date,lat,lon){
 
 function getHY(date){
   const J=jd(date),sl=slong(J),ay=ayan(J),sid=nm(sl-ay),y=date.getFullYear();
-  const shaka=sid<180?y-78:y-79,idx=(shaka+11+600)%60;
+  const masaInfo=getLunarMasaInfo(J);
+  // Jul–Dec are always in the new Shaka year; Jan–Jun only once Chaitra has begun.
+  const newYear=date.getMonth()>=6||(masaInfo.masaIdx<=3&&!masaInfo.isAdhika);
+  const shaka=newYear?y-78:y-79,idx=(shaka+11+600)%60;
   // Souramana ritu — based on Sun's sidereal rashi (2 rashis per ritu).
   const souraIdx=Math.floor(sid/60);
   // Chandramana ritu — based on lunar masa (2 masas per ritu, Chaitra→Vasanta…).
-  const masaInfo=getLunarMasaInfo(J);
   const chandraIdx=Math.floor(masaInfo.masaIdx/2);
   return{
     shaka,vikram:shaka+135,samvatsara:SAMVATSARA[idx],
@@ -2190,12 +2470,13 @@ function eclipseData(ki,isFull){
   if(isFull)type=ab<=0.47?'Total Lunar':ab<=1.04?'Partial Lunar':'Penumbral Lunar';
   // Solar: geocentric |β| < ~0.99° is the central-limit equivalent (γ ≈ 1 Earth-radius).
   else type=ab<=0.99?'Total/Annular Solar':'Partial Solar';
-  return{type,jde:J,date:jdToLocal(J),beta:ab,isSolar:!isFull};
+  const lp=locParts(J);
+  return{type,jde:J,date:new Date(lp.y,lp.m,lp.d,lp.hh,lp.mm),beta:ab,isSolar:!isFull};
 }
 function addVisibility(e){
   if(!e)return null;
   if(e.isSolar){
-    const d=new Date(e.date),st=getSunTimes(d,LOC.lat,LOC.lon);
+    const st=getSunTimes(e.date,LOC.lat,LOC.lon);
     const em=e.date.getHours()*60+e.date.getMinutes();
     const isDaytime=em>st.sunrise&&em<st.sunset;
     // Visibility = "daytime here". The previous |LOC.lat − sunDecl| < 70° heuristic
@@ -2251,17 +2532,16 @@ const getKrIdx=J=>{const k=Math.floor(nm(mlong(J)-slong(J))/6);return k===0?10:k
    bracket an earlier transition (e.g. Dwadashi → Trayodashi at 01:50 AM) and the
    bisection then converges to that earlier boundary instead of the desired one. */
 function findEnd(date,getFn,startJD){
-  const midnight=new Date(date.getFullYear(),date.getMonth(),date.getDate(),0,0,0);
   const Jn=(typeof startJD==='number')?startJD:jdFull(new Date(date.getFullYear(),date.getMonth(),date.getDate(),12,0,0));
   const cur=getFn(Jn),step=20/(24*60);let Jlo=null,Jhi=null;
   // Search forward from the reference instant — up to 72 hours covers all elements
   for(let i=1;i<=216;i++){const Jc=Jn+i*step;if(getFn(Jc)!==cur){Jlo=Jc-step;Jhi=Jc;break;}}
   if(Jlo===null)return{fmted:"next day",isToday:false};
   for(let i=0;i<24;i++){const m=(Jlo+Jhi)/2;if(getFn(m)===cur)Jlo=m;else Jhi=m;}
-  const ed=jdToLocal(Jhi);
-  // Day offset from the calendar date: 0 = today, 1 = tomorrow, 2+ = N days away.
-  const dayDelta=Math.floor((ed-midnight)/86400000);
-  return{fmted:fmtT(ed),isToday:dayDelta===0,dayDelta};
+  // Time and day offset on the LOCATION's clock (0 = same day, 1 = next, …).
+  const lp=locParts(Jhi);
+  const dayDelta=Math.round((Date.UTC(lp.y,lp.m,lp.d)-Date.UTC(date.getFullYear(),date.getMonth(),date.getDate()))/86400000);
+  return{fmted:fmtJ(Jhi),isToday:dayDelta===0,dayDelta};
 }
 function calcTr(date,startJD){
   return{tithi:findEnd(date,getTiIdx,startJD),naksh:findEnd(date,getNkIdx,startJD),yoga:findEnd(date,getYgIdx,startJD),karana:findEnd(date,getKrIdx,startJD)};
@@ -2302,7 +2582,7 @@ function calcVarjyam(Jsr,tzOff,J0){
     const Ve=Vs+(4/60)*dur;
     if(Vs>=Jsr&&Vs<Jend){
       const Vs_loc=(Vs-J0)*1440+tzOff,Ve_loc=(Ve-J0)*1440+tzOff;
-      out.push({s:fmtMin(Vs_loc),e:fmtMin(Ve_loc),nakshatra:NK[nIdx].name,nextDay:Vs_loc>=1440});
+      out.push({Js:Vs,Je:Ve,s:fmtMin(Vs_loc),e:fmtMin(Ve_loc),nakshatra:NK[nIdx].name,nextDay:Vs_loc>=1440});
     }
     probe=ne+0.001;
   }
@@ -2407,7 +2687,10 @@ function eclBg(e){return e.isSolar?"var(--warn-bg)":"var(--info-bg)";}
 const catC={major:"var(--accent)",vrat:"var(--info-text)",monthly:"var(--success-text)",festival:"var(--warn-text)"};
 const catBg={major:"var(--warn-bg)",vrat:"var(--info-bg)",monthly:"var(--success-bg)",festival:"var(--warn-bg)"};
 
-let today=new Date(),selD=new Date(today),vM=today.getMonth(),vY=today.getFullYear();
+// "Today" is the current date on the selected LOCATION's calendar (noon, so
+// date comparisons are safe), refreshed whenever the location changes.
+function locToday(){const lp=locParts(Date.now()/86400000+2440587.5);return new Date(lp.y,lp.m,lp.d,12);}
+let today=locToday(),selD=new Date(today),vM=today.getMonth(),vY=today.getFullYear();
 let showNeg=false;
 
 /* ─────────────────────────────────────────────────────────── */
@@ -2574,11 +2857,16 @@ function renderCustomCityList(){
 /*  CALENDAR                                                   */
 /* ─────────────────────────────────────────────────────────── */
 const festDayCache={};
+// Festival rules compare with the previous day's panchanga; passing null
+// silently disables Makar Sankranti and Kanuma.
+function festsOn(date){
+  const p=gp(date),prev=gp(new Date(date.getFullYear(),date.getMonth(),date.getDate()-1,12));
+  return FEST.filter(r=>r.check(p,prev));
+}
 function getFestDay(date){
   const k=`fd-${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
   if(festDayCache[k]!==undefined)return festDayCache[k];
-  const p=gp(date),prev=null;
-  const hits=FEST.filter(r=>r.check(p,prev));
+  const hits=festsOn(date);
   cacheSet(festDayCache,k,hits.length?hits[0]:null);
   return festDayCache[k];
 }
@@ -2594,7 +2882,7 @@ function renderCal(){
   const solLabel=srFirst===srLast?srFirst:`${srFirst}–${srLast}`;
   document.getElementById('m-title').textContent=`${MN[vM]} ${vY} · ${masaLabel} · ☀ ${solLabel}`;
   let h='';
-  for(let i=0;i<first.getDay();i++)h+='<div></div>';
+  for(let i=0;i<first.getDay();i++)h+='<div class="cblank"></div>';
   for(let d=1;d<=last.getDate();d++){
     const dt=new Date(vY,vM,d),p=gp(dt),tr=gt(dt),ecl=getDayEclipse(dt),fest=getFestDay(dt);
     const isT=dt.toDateString()===today.toDateString(),isS=dt.toDateString()===selD.toDateString();
@@ -2607,11 +2895,13 @@ function renderCal(){
       ${te}${p.special.length?'<div style="font-size:9px;color:var(--warn-text);">★</div>':''}${eclStr}${festStr}
     </div>`;
   }
+  // Pad the last week so every row has seven bordered cells.
+  for(let i=(first.getDay()+last.getDate())%7;i>0&&i<7;i++)h+='<div class="cblank"></div>';
   document.getElementById('cgrid').innerHTML=h;renderCalDet();
 }
 
 function renderCalDet(){
-  const p=gp(selD),tr=gt(selD),ecl=getDayEclipse(selD),fests=FEST.filter(r=>r.check(p,null));
+  const p=gp(selD),tr=gt(selD),ecl=getDayEclipse(selD),fests=festsOn(selD);
   const md=p.moudhyam;
   const eT=n=>n.fmted?`<div style="font-size:10px;color:var(--text-tertiary);margin-top:3px;"><i class="ti ti-clock" style="font-size:10px;" aria-hidden="true"></i> ends ${n.fmted}${!n.isToday?' (next day)':''}</div>`:'';
   const mdHtml=(md.venus.active||md.jupiter.active)?`<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">
@@ -2652,7 +2942,7 @@ function renderCalDet(){
   </div>`;
 }
 
-function selDay(y,m,d){selD=new Date(y,m,d);renderCal();document.getElementById('pd').value=selD.toISOString().split('T')[0];renderPanch();}
+function selDay(y,m,d){selD=new Date(y,m,d);renderCal();document.getElementById('pd').value=ymd(selD);renderPanch();}
 function chM(delta){vM+=delta;if(vM>11){vM=0;vY++;}if(vM<0){vM=11;vY--;}renderCal();}
 
 /* ─────────────────────────────────────────────────────────── */
@@ -2670,7 +2960,7 @@ function renderPanch(){
   // otherwise the named element and its end time refer to different elements when
   // a transition falls between sunrise and noon. Bypass the noon-anchored gt() cache.
   const p=calcP(dt,Jsr),tr=calcTr(dt,Jsr),hy=getHY(dt),ecl=getDayEclipse(dt);
-  const fests=FEST.filter(r=>r.check(p,null));
+  const fests=festsOn(dt);
   document.getElementById('p-hdate').textContent=`☀ ${RASHI[mi(p)]} · ${p.hm} masa · ${p.tithi.pak} Paksha`;
   renderYearStrip(dt);
   function aRow(lbl,val,sub,trObj,nextN,prog){
@@ -2738,7 +3028,7 @@ function renderPanch(){
         ${mdRow('venus','Sukra (Venus)','Traditional restriction: avoid marriage, engagement &amp; most auspicious ceremonies',vEnd)}
         ${mdRow('jupiter','Guru (Jupiter)','Traditional restriction: avoid Upanayana, initiation rites &amp; new learning',gEnd)}
         <div style="font-size:10px;color:var(--text-tertiary);margin-top:6px;">
-          Combustion thresholds follow traditional Hindu almanac (Sukra &lt;10°, Guru &lt;11° from Sun). Elongation ±3° accuracy.
+          Combustion thresholds follow traditional Hindu almanac (Sukra &lt;10°, Guru &lt;11° from Sun). Elongation accurate to better than 0.07°.
         </div>
       </div>`;
     })()}
@@ -2854,7 +3144,7 @@ function renderFestivals(){
       const dStr=diff===0?'Today!':diff>0?`in ${diff}d`:`${-diff}d ago`;
       const dColor=diff===0?'var(--accent)':isPast?'var(--text-tertiary)':'var(--info-text)';
       const cc=catC[f.cat]||'var(--text-secondary)',cb=catBg[f.cat]||'var(--bg-secondary)';
-      h+=`<div class="res-item" onclick="viewResult('${f.date.toISOString().split('T')[0]}')" style="${isPast?'opacity:0.55':''}">
+      h+=`<div class="res-item" onclick="viewResult('${ymd(f.date)}')" style="${isPast?'opacity:0.55':''}">
         <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
           <div style="flex:1;">
             <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:2px;">
@@ -2899,7 +3189,7 @@ function renderEclipses(){
         vis=e.visible?`Moon ${e.alt}° — ${altStr}; eclipse visible from ${locName}.`:`Moon ${e.alt}° (below horizon) — not visible from ${locName}.`;
         visCol=e.visible?col:'var(--text-tertiary)';
       }
-      h+=`<div class="res-item" onclick="viewEclDate('${e.date.toISOString().split('T')[0]}')" style="${isPast?'opacity:0.55':''};${e.visible?`border-left:3px solid ${col};padding-left:11px;border-radius:0 var(--radius-lg) var(--radius-lg) 0`:''}">
+      h+=`<div class="res-item" onclick="viewEclDate('${ymd(e.date)}')" style="${isPast?'opacity:0.55':''};${e.visible?`border-left:3px solid ${col};padding-left:11px;border-radius:0 var(--radius-lg) var(--radius-lg) 0`:''}">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:5px;">
           <div>
             <span style="background:${bg};color:${col};font-size:11px;font-weight:500;padding:2px 7px;border-radius:var(--radius-md);">${e.type}</span>
@@ -2986,7 +3276,7 @@ function clearSlotMoment(i){
   const sel=document.getElementById('pstar'+i);
   if(!sel)return;
   delete sel.dataset.j;delete sel.dataset.lat;delete sel.dataset.lon;
-  delete sel.dataset.nidx;delete sel.dataset.pada;delete sel.dataset.rasi;delete sel.dataset.label;
+  delete sel.dataset.nidx;delete sel.dataset.pada;delete sel.dataset.rasi;delete sel.dataset.label;delete sel.dataset.lagna;
   const info=document.getElementById('pinfo'+i);
   if(info){info.textContent=sel.value!==''?'star picked manually — no chart overlay (rasi approximated from the star)':'';info.style.color='var(--text-tertiary)';}
   renderSky();
@@ -3017,6 +3307,7 @@ function computeSlotStar(i){
   sel.value=String(r.nIdx);
   // Stash the full birth moment so the charts can overlay it (marked ¹ ² ³ ⁴).
   sel.dataset.rasi=String(r.rasi);
+  sel.dataset.lagna=String(r.lagna);
   sel.dataset.j=String(r.J);
   sel.dataset.lat=String(r.lat);
   sel.dataset.lon=String(r.lon);
@@ -3024,7 +3315,7 @@ function computeSlotStar(i){
   sel.dataset.pada=String(r.pada);
   sel.dataset.label=(cat&&cat.participants&&cat.participants.labels[i])||`Person ${i+1}`;
   info.style.color='var(--info-text)';
-  info.textContent=`${NK[r.nIdx].name} pada ${r.pada} · Janma Rasi ${RASHI[r.rasi]} · overlaid on charts`;
+  info.textContent=`${NK[r.nIdx].name} pada ${r.pada} · Janma Rasi ${RASHI[r.rasi]} · overlaid on charts${r.tzNote?' · '+r.tzNote:''}`;
   renderSky();  // live overlay update
 }
 // Read participants from the slots. Manual star picks derive an approximate
@@ -3042,7 +3333,9 @@ function getParticipants(){
     const rasi=sel.dataset.rasi!==undefined&&sel.dataset.rasi!==''
       ?parseInt(sel.dataset.rasi,10)
       :Math.floor(((nak+0.5)*NAK_SPAN)/30)%12;
-    out.push({label:cat.participants.labels[i]||`Person ${i+1}`,nak,rasi});
+    const lagna=sel.dataset.lagna!==undefined&&sel.dataset.lagna!==''?parseInt(sel.dataset.lagna,10):null;
+    const pada=sel.dataset.pada!==undefined&&sel.dataset.pada!==''?parseInt(sel.dataset.pada,10):undefined;
+    out.push({label:cat.participants.labels[i]||`Person ${i+1}`,nak,rasi,lagna,pada});
   }
   return out;
 }
@@ -3095,7 +3388,7 @@ function runSearch(){
     </div>`;
     // Marriage: if both birth stars are present, show the couple's kuta agreement once.
     if(catKey==='marriage'&&participants.length===2){
-      const k=ashtakuta(participants[1].nak,participants[0].nak); // boy=Groom(idx1), girl=Bride(idx0)
+      const k=ashtakuta(participants[1].nak,participants[0].nak,participants[1].pada,participants[0].pada,bhakutaRule()); // boy=Groom(idx1), girl=Bride(idx0)
       const kc=k.total>=28?'var(--success-text)':k.total>=18?'var(--info-text)':'var(--warn-text)';
       h+=`<div style="background:var(--bg-secondary);border-radius:var(--radius-md);padding:9px 13px;margin-bottom:10px;font-size:11px;color:var(--text-secondary);">
         Couple's Ashtakuta agreement (${esc(NK[participants[1].nak].name)} × ${esc(NK[participants[0].nak].name)}):
@@ -3116,7 +3409,7 @@ function runSearch(){
     </button>
   </div>`;
   for(const{p,cs}of res.slice(0,30)){
-    const tr=gt(p.date),ecl=getDayEclipse(p.date),fest=FEST.filter(r=>r.check(p,null));
+    const tr=gt(p.date),ecl=getDayEclipse(p.date),fest=festsOn(p.date);
     const md=p.moudhyam,ds=p.date.toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
     const mdWarn=(md.venus.active||md.jupiter.active)?`<div style="font-size:10px;color:var(--danger-text);margin-top:2px;">⚠ ${[md.venus.active?`☿ Sukra Moudhyam ${md.venus.elong}°`:'',md.jupiter.active?`♃ Guru Moudhyam ${md.jupiter.elong}°`:''].filter(Boolean).join(' · ')}</div>`:'';
     const dispScore=cs?cs.score:p.score;
@@ -3127,11 +3420,11 @@ function runSearch(){
           ${cs.reasons.map(rr=>`<div style="color:${rr.delta>0?'var(--success-text)':rr.delta<0?'var(--danger-text)':'var(--text-tertiary)'};">${rr.delta>0?'+':''}${rr.delta} · ${esc(rr.text)}</div>`).join('')}
         </div>
       </details>`:'';
-    h+=`<div class="res-item" data-ds="${p.date.toISOString().split('T')[0]}" onclick="viewSkyResult('${p.date.toISOString().split('T')[0]}')">
+    h+=`<div class="res-item" data-ds="${ymd(p.date)}" onclick="viewSkyResult('${ymd(p.date)}')">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:5px;">
         <div>
           <div style="font-weight:500;font-size:13px;">${ds}${ecl?` <span style="font-size:10px;color:${eclC(ecl)};">[${ecl.type}]</span>`:''}
-            <button class="ybtn" style="font-size:9px;padding:1px 7px;margin-left:6px;" onclick="event.stopPropagation();viewResult('${p.date.toISOString().split('T')[0]}')" title="Open this day on the Panchanga tab">Panchanga »</button>
+            <button class="ybtn" style="font-size:9px;padding:1px 7px;margin-left:6px;" onclick="event.stopPropagation();viewResult('${ymd(p.date)}')" title="Open this day on the Panchanga tab">Panchanga »</button>
           </div>
           ${fest.length?`<div style="font-size:10px;color:var(--accent);margin-top:1px;">${fest.map(f=>f.name).join(' · ')}</div>`:''}
           ${mdWarn}
@@ -3154,6 +3447,7 @@ function runSearch(){
       </div>
       ${cs?`<div class="sbar"><div class="sfill" style="width:${dispScore}%;background:${scB(dispScore)};"></div></div>`
           :(showNeg||p.score>=75?`<div class="sbar"><div class="sfill" style="width:${p.score}%;background:${scB(p.score)};"></div></div>`:'')}
+      ${cs?windowsHTML(p.date,catKey,participants,ecl):''}
       ${explain}
     </div>`;
   }
@@ -3177,10 +3471,11 @@ function viewResult(ds){
 // button still opens the full-day detail on the Panchanga tab.
 // To keep the picker and charts visible without endless scrolling, all OTHER
 // results collapse on selection; a "Show all results" bar restores the list.
-function viewSkyResult(ds){
+function viewSkyResult(ds,time,resultDs){
   const dEl=document.getElementById('sky-date');
   if(!dEl)return;
   dEl.value=ds;
+  if(time)document.getElementById('sky-time').value=time;
   renderSky();
   // Collapse the unselected results; highlight the chosen one.
   const sr=document.getElementById('sr');
@@ -3188,7 +3483,7 @@ function viewSkyResult(ds){
     const items=sr.querySelectorAll('.res-item');
     let hidden=0;
     items.forEach(it=>{
-      const sel=it.dataset.ds===ds;
+      const sel=it.dataset.ds===(resultDs||ds);
       it.style.display=sel?'':'none';
       it.style.borderColor=sel?'var(--accent)':'';
       if(!sel)hidden++;
@@ -3257,9 +3552,9 @@ const SKY_CELLS=[
   [8, 1,4],[7,2,4],[6,3,4],[5,4,4],
 ];
 function setSkyNow(){
-  const now=new Date();
-  document.getElementById('sky-date').value=now.toISOString().split('T')[0];
-  document.getElementById('sky-time').value=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  const lp=locParts(Date.now()/86400000+2440587.5),p2=v=>String(v).padStart(2,'0');
+  document.getElementById('sky-date').value=lp.y+'-'+p2(lp.m+1)+'-'+p2(lp.d);
+  document.getElementById('sky-time').value=p2(lp.hh)+':'+p2(lp.mm);
   renderSky();
 }
 // Time slider centred on solar noon. The slider value is an offset in minutes
@@ -3536,8 +3831,7 @@ function drawTaraPanel(){
     groups.push({idx:k,name:TARA_NAMES[k],good:TARA_GOOD[k],stars});
   }
   // Today's tara reckoned from this birth.
-  const today=new Date();
-  const Jnow=jd(today)-0.5+(today.getHours()*60+today.getMinutes()-resolveTz(today))/1440;
+  const Jnow=Date.now()/86400000+2440587.5;
   const moonNow=nm(mlong(Jnow)-ayan(Jnow));
   const todayNak=Math.floor(moonNow/NAK_SPAN)%27;
   const t=taraInfo(B,todayNak);
@@ -3607,6 +3901,7 @@ function clearKuta(){
   }
   drawKutaPanel();
 }
+function bhakutaRule(){const el=document.getElementById('sky-kuta-bhakuta');return el&&el.value==='north'?'north':'raman';}
 function drawKutaPanel(){
   _populateKutaSelects();
   const bV=document.getElementById('sky-kuta-boy').value;
@@ -3623,7 +3918,7 @@ function drawKutaPanel(){
   // Optional padas (1..4); invalid or empty → undefined.
   const bP=bPV?parseInt(bPV,10):undefined,gP=gPV?parseInt(gPV,10):undefined;
   const validP=v=>Number.isFinite(v)&&v>=1&&v<=4;
-  const k=ashtakuta(b,g,validP(bP)?bP:undefined,validP(gP)?gP:undefined);
+  const k=ashtakuta(b,g,validP(bP)?bP:undefined,validP(gP)?gP:undefined,bhakutaRule());
   const totalPct=(k.total/k.maxTotal)*100;
   const totalColor=k.total>=28?'var(--success-text)':k.total>=18?'var(--info-text)':k.total>=14?'var(--warn-text)':'var(--danger-text)';
   const row=(label,score,max,detail)=>{
@@ -3643,11 +3938,11 @@ function drawKutaPanel(){
     <table style="width:100%;border-collapse:collapse;font-size:12px;">
       ${row('1. Varna',k.varna.score,k.varna.max,`boy ${esc(k.varna.boy)} / girl ${esc(k.varna.girl)}`)}
       ${row('2. Vasya',k.vasya.score,k.vasya.max,'rashi-to-rashi amenability')}
-      ${row('3. Tara (Dina)',k.tara.score,k.tara.max,`boy from girl: ${esc(k.tara.boyFromGirl.name)}; girl from boy: ${esc(k.tara.girlFromBoy.name)}`)}
+      ${row('3. Tara (Dina)',k.tara.score,k.tara.max,`boy's star counted from girl's: ${k.tara.boyFromGirl.count} (${esc(k.tara.boyFromGirl.name)})`)}
       ${row('4. Yoni',k.yoni.score,k.yoni.max,`${esc(k.yoni.boy)} × ${esc(k.yoni.girl)}`)}
       ${row('5. Graha Maitri',k.graha.score,k.graha.max,`rashi lords ${esc(k.graha.boyLord)} ↔ ${esc(k.graha.girlLord)}`)}
-      ${row('6. Gana',k.gana.score,k.gana.max,`${esc(k.gana.boy)} × ${esc(k.gana.girl)}`)}
-      ${row('7. Bhakuta (Rasi)',k.bhakuta.score,k.bhakuta.max,`rashi offset = ${k.bhakuta.rashiDiff}${(k.bhakuta.rashiDiff===1||k.bhakuta.rashiDiff===11||k.bhakuta.rashiDiff===5||k.bhakuta.rashiDiff===7)?' (2/12 or 6/8 axis — bad)':''}`)}
+      ${row('6. Gana',k.gana.score,k.gana.max,`${esc(k.gana.boy)} × ${esc(k.gana.girl)}${k.gana.exception?' — bride\'s star is beyond the 14th from the groom\'s: Raman says this evil may be ignored (not added to the score)':''}`)}
+      ${row('7. Bhakuta (Rasi)',k.bhakuta.score,k.bhakuta.max,`boy's rashi is ${k.bhakuta.nFromGirl}th from girl's (${k.bhakuta.rule==='north'?'North Indian':'Raman'} rule)${k.bhakuta.bad?(k.bhakuta.cancelled?' — evil cancelled: '+esc(k.bhakuta.cancelled):' — inauspicious'):''}`)}
       ${row('8. Nadi',k.nadi.score,k.nadi.max,(() => {
         let d=`${esc(k.nadi.boy)} × ${esc(k.nadi.girl)}`;
         if(k.nadi.padaException) d+=` — same nadi by nakshatra, but padas fall in different nadi columns (<em>${esc(k.nadi.boyPadaNadi)}</em> × <em>${esc(k.nadi.girlPadaNadi)}</em>) → BV Raman pada-exception applied`;
@@ -3672,7 +3967,9 @@ function drawKutaPanel(){
 // Below-horizon bodies show their next rise time (within 24h).
 function drawViewingGuide(J,lat,lon,localMin,tzOff){
   const ay=ayan(J);
-  // Tropical longitudes for horizontal-coords math (geoPlanetLon already tropical).
+  // Tropical ecliptic longitude + latitude of each body for horizontal-coords math.
+  const ecl2=(k,Jj)=>{const q=geoPlanetEcl(k,Jj);return{lam:q.lon,bet:q.lat};};
+  const bodyEcl=(k,Jj)=>k==='moon'?{lam:mlong(Jj),bet:moonLat(Jj)}:ecl2(k,Jj);
   const sunLam=slong(J),moonLam=mlong(J),moonBet=moonLat(J);
   const sunH=eclToHor(sunLam,0,J,lat,lon);
   const moonH=eclToHor(moonLam,moonBet,J,lat,lon);
@@ -3687,11 +3984,11 @@ function drawViewingGuide(J,lat,lon,localMin,tzOff){
   const planetRows=[];
   const planetDefs=[
     {key:'moon',name:'☽ Moon',  lam:moonLam,bet:moonBet,faint:false},
-    {key:'venus',name:'♀ Venus', lam:geoPlanetLon('venus',J),  bet:0,faint:false},
-    {key:'jupiter',name:'♃ Jupiter',lam:geoPlanetLon('jupiter',J),bet:0,faint:false},
-    {key:'mars',name:'♂ Mars',   lam:geoPlanetLon('mars',J),   bet:0,faint:false},
-    {key:'saturn',name:'♄ Saturn',lam:geoPlanetLon('saturn',J),bet:0,faint:false},
-    {key:'mercury',name:'☿ Mercury',lam:geoPlanetLon('mercury',J),bet:0,faint:true},
+    {key:'venus',name:'♀ Venus', ...ecl2('venus',J),  faint:false},
+    {key:'jupiter',name:'♃ Jupiter',...ecl2('jupiter',J),faint:false},
+    {key:'mars',name:'♂ Mars',   ...ecl2('mars',J),   faint:false},
+    {key:'saturn',name:'♄ Saturn',...ecl2('saturn',J),faint:false},
+    {key:'mercury',name:'☿ Mercury',...ecl2('mercury',J),faint:true},
   ];
   for(const p of planetDefs){
     const h=eclToHor(p.lam,p.bet,J,lat,lon);
@@ -3709,13 +4006,13 @@ function drawViewingGuide(J,lat,lon,localMin,tzOff){
       else note=`alt ${h.alt.toFixed(0)}° ${compassDir(h.az)}`;
     } else {
       // Find rise time
-      const altFn=Jj=>eclToHor(p.key==='moon'?mlong(Jj):geoPlanetLon(p.key,Jj),p.key==='moon'?moonLat(Jj):0,Jj,lat,lon).alt;
+      const altFn=Jj=>{const q=bodyEcl(p.key,Jj);return eclToHor(q.lam,q.bet,Jj,lat,lon).alt;};
       const Jrise=findRiseTime(altFn,J,24);
       if(Jrise){
         // Convert rise JD to LOC-local wall-clock: shift by tzOff and read UTC components.
         const dt2=new Date((Jrise-2440587.5)*86400000+tzOff*60000);
         const hh=dt2.getUTCHours(),mm=dt2.getUTCMinutes();
-        const hr=eclToHor(p.key==='moon'?mlong(Jrise):geoPlanetLon(p.key,Jrise),p.key==='moon'?moonLat(Jrise):0,Jrise,lat,lon);
+        const hr=(q=>eclToHor(q.lam,q.bet,Jrise,lat,lon))(bodyEcl(p.key,Jrise));
         note=`below horizon — rises ${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')} ${compassDir(hr.az)}`;
       } else {
         note=`below horizon — doesn't rise in the next 24 h`;
@@ -3897,7 +4194,7 @@ function setIcons(){
 /* ─────────────────────────────────────────────────────────── */
 /*  INIT                                                       */
 /* ─────────────────────────────────────────────────────────── */
-function renderAll(){renderLocBar();renderYearStrip(selD);renderCal();renderPanch();if(document.getElementById('panel-festivals').classList.contains('on'))renderFestivals();if(document.getElementById('panel-sky').classList.contains('on'))renderSky();}
+function renderAll(){today=locToday();renderLocBar();renderYearStrip(selD);renderCal();renderPanch();if(document.getElementById('panel-festivals').classList.contains('on'))renderFestivals();if(document.getElementById('panel-sky').classList.contains('on'))renderSky();}
 
 // Parse ?loc=CityName from the URL and resolve it (case-insensitive) against
 // the static CITIES list. SAFE: never accepts raw lat/lon, never interpolates
@@ -3931,18 +4228,19 @@ function init(){
     const latIn=document.getElementById('lat-in');if(latIn)latIn.value=urlCity.lat;
     const lonIn=document.getElementById('lon-in');if(lonIn)lonIn.value=urlCity.lon;
   }
+  today=locToday();selD=new Date(today);vM=today.getMonth();vY=today.getFullYear();
   // Year selector for festivals
   const y=today.getFullYear();
   let yh='';for(let i=0;i<=2;i++)yh+=`<option value="${y+i}" ${i===0?'selected':''}>${y+i}</option>`;
   document.getElementById('fest-year').innerHTML=yh;
   // Date defaults
-  const ts=today.toISOString().split('T')[0];
+  const ts=ymd(today);
   document.getElementById('ss').value=ts;
-  document.getElementById('se').value=new Date(today.getTime()+60*86400000).toISOString().split('T')[0];
+  document.getElementById('se').value=ymd(new Date(today.getTime()+60*86400000));
   document.getElementById('pd').value=ts;
   // Sky tab defaults: today + now
   document.getElementById('sky-date').value=ts;
-  document.getElementById('sky-time').value=String(today.getHours()).padStart(2,'0')+':'+String(today.getMinutes()).padStart(2,'0');
+  {const lp=locParts(Date.now()/86400000+2440587.5);document.getElementById('sky-time').value=String(lp.hh).padStart(2,'0')+':'+String(lp.mm).padStart(2,'0');}
   renderLocBar();renderYearStrip(today);
   const tp=gp(today);
   document.getElementById('hdr-sum').textContent=`${today.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})} · ${tp.tithi.pak} ${tp.tithi.name} · ${tp.naksh.name}`;

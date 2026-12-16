@@ -169,6 +169,145 @@ X("LOC.lat=42.3601;LOC.lon=-71.0589;LOC.tz=-240;LOC.iana='America/New_York';LOC.
   const after = X(`calcP(new Date(2026,5,15), sunriseJD(new Date(2026,5,15))+0.5).naksh.name`);
   check('  Ardra is the following nakshatra', after === 'Ardra', `(got ${after})`); }
 
+// ── Suitable time windows (needs birth data) ────────────────
+sec('Suitable time windows');
+X("LOC.lat=28.6139;LOC.lon=77.209;LOC.tz=330;LOC.iana='Asia/Kolkata';LOC.name='Delhi';clearPCache();");
+doc.getElementById('scat').value = ''; ev(doc.getElementById('scat'), 'change');
+doc.getElementById('scat').value = 'general'; ev(doc.getElementById('scat'), 'change');
+doc.getElementById('ss').value = '2026-07-01'; doc.getElementById('se').value = '2026-07-20'; doc.getElementById('ssc').value = '0';
+window.runSearch();
+check('no birth data → no windows', doc.querySelectorAll('#sr .res-windows').length === 0);
+doc.getElementById('pbd0').value = '1990-06-15'; doc.getElementById('pbt0').value = '14:30';
+{ const c = doc.getElementById('pbc0'); c.value = 'Delhi'; ev(c, 'change'); }
+check('participant carries birth Lagna', Number.isInteger(window.getParticipants()[0].lagna));
+window.runSearch();
+{ const cards = doc.querySelectorAll('#sr .res-item');
+  check('every result has a windows block', cards.length > 0 && doc.querySelectorAll('#sr .res-windows').length === cards.length);
+  check('  no undefined/NaN', !/undefined|NaN/.test(doc.getElementById('sr').innerHTML)); }
+// Every minute-sample of every window must satisfy the classical exclusions.
+for (const cat of ['general', 'marriage', 'travel']) {
+  const bad = X(`(()=>{const who=[{label:'A',nak:4,rasi:1,lagna:6}],bad=[];let n=0;
+    for(let d=1;d<=60;d++){const date=new Date(2026,0,d,12);
+      const st=getSunTimes(date,LOC.lat,LOC.lon),J0=jd(date)-0.5,part=(st.sunset-st.sunrise)/8;
+      const s=st.sunrise+(VA[date.getDay()].rahu-1)*part,rA=J0+(s-st.tz)/1440,rB=rA+part/1440;
+      for(const w of suitableWindows(date,'${cat}',who).windows){n++;
+        for(let J=w.Jfrom;J<=w.Jto;J+=4/1440){
+          const asc=nm(ascendantTropical(J,LOC.lat,LOC.lon)-ayan(J)),r=Math.floor(asc/30);
+          if(J>=rA&&J<rB)bad.push('rahu '+d);
+          if(lagnaTyajya(asc))bad.push('tyajya '+d);
+          if(((r-1+12)%12)===7||((r-6+12)%12)===7)bad.push('8th lagna '+d);
+          if(KR[getKrIdx(J)]&&calcP(date,J).karana.name==='Vishti')bad.push('vishti '+d);
+          if('${cat}'==='travel'&&[4,6,8].includes((r-6+12)%12))bad.push('5/7/9 '+d);
+        }}}
+    return{n,bad:bad.slice(0,3)};})()`);
+  check(cat + ': windows found in 60 days', bad.n > 0, '(got ' + bad.n + ')');
+  check(cat + ': windows clear Rahu/tyajya/8th-Lagna/Vishti', bad.bad.length === 0, bad.bad.join(','));
+}
+{ const btn = doc.querySelector('#sr .res-win');
+  check('window button rendered', !!btn);
+  if (btn) { const card = btn.closest('.res-item'); click(btn);
+    check('click sets Sky time to the window', btn.getAttribute('onclick').includes(`'${doc.getElementById('sky-time').value}'`));
+    check('  and keeps its card visible', card.style.display !== 'none'); } }
+// Polar day: no sunrise — must not crash or leak NaN.
+X("LOC.lat=78;LOC.lon=15;LOC.tz=60;LOC.iana='Europe/Oslo';LOC.name='Svalbard';clearPCache();");
+{ let ok = true; try { window.runSearch(); } catch (e) { ok = false; }
+  const h = doc.getElementById('sr').innerHTML;
+  check('polar search renders without NaN', ok && !/undefined|NaN/.test(h));
+  check('  and explains the missing window', h.includes('does not rise or set')); }
+
+// ── Review fixes (2026-12) ───────────────────────────────────
+sec('Location clock, calendar & kuta fixes');
+X("LOC={lat:28.614,lon:77.209,name:'Delhi',tz:330,iana:'Asia/Kolkata'};clearPCache();");
+{ // Same instant as the Boston case above (13:39 UTC) must read 19:09 on Delhi's clock,
+  // whatever the browser timezone is.
+  const tr = X('gt(new Date(2026,5,14))'), J = X("Date.UTC(2026,5,15,13,39)/86400000+2440587.5");
+  check('end times use the location clock', X(`fmtJ(${J})`) === '19:09', '(got ' + X(`fmtJ(${J})`) + ')');
+  check('  findEnd returns HH:MM', /^\d\d:\d\d$/.test(tr.naksh.fmted)); }
+check('ymd uses local calendar date', X("ymd(new Date(2026,5,15))") === '2026-06-15');
+X('selDay(2026,5,15)'); check('selDay keeps the clicked date', doc.getElementById('pd').value === '2026-06-15');
+check('Shaka Jan 2026 = 1947', X('getHY(new Date(2026,0,15)).shaka') === 1947);
+check('Shaka Jun 2026 = 1948', X('getHY(new Date(2026,5,15)).shaka') === 1948);
+check('Shaka Dec 2026 = 1948 (was 1947)', X('getHY(new Date(2026,11,15)).shaka') === 1948);
+{ const hits = X("[...Array(20)].map((_,i)=>festsOn(new Date(2027,0,i+1,12)).map(f=>f.name)).flat().join('|')");
+  check('Makar Sankranti shown in the calendar (Jan 2027)', hits.includes('Makar Sankranti'), '(got ' + hits + ')'); }
+// Graha Maitri: Cancer (Moon) × Gemini (Mercury): Moon→Mercury friend, Mercury→Moon enemy → 0.5
+check('Graha Maitri friend+enemy = 0.5', window.ashtakuta(7, 5).graha.score === 0.5, '(got ' + window.ashtakuta(7, 5).graha.score + ')');
+check('Krittika pada 1 → Mesha', window.ashtakuta(2, 2, 1, 1).boyRashi === 0);
+check('Krittika pada 2 → Vrishabha', window.ashtakuta(2, 2, 2, 2).boyRashi === 1);
+{ const p = X('gp(new Date(2026,5,15))'), dayNak = p.naksh.n - 1;
+  const r = window.categoryDayScore(p, 'travel', [{ label: 'T', nak: (dayNak + 9) % 27, rasi: 0 }], null);
+  check('count 19 is not the Janma star', !r.reasons.some(x => /Janma nakshatra/.test(x.text))); }
+{ const a1 = X("computeBirthStar('1990-06-15','14:30','Delhi','28.614','77.209').J"), a2 = X("computeBirthStar('1990-06-15','14:30','Delhi').J");
+  check('lat/lon + city uses the city timezone', Math.abs(a1 - a2) < 1e-9); }
+check('calendar rows are complete weeks', doc.getElementById('cgrid').children.length % 7 === 0);
+
+// ── Planet positions vs ERFA (plan94 + IAU 2006/2000A) ───────
+// Apparent geocentric tropical longitudes of date, computed with pyerfa 2.0.1.5.
+// Tolerances sit just above the measured 1900–2100 maxima.
+sec('Planet positions (vs ERFA)');
+{ const REF = [
+    {jd:2433326.06, mercury:298.57582, venus:304.16363, mars:191.03381, jupiter:316.74478, saturn:167.69738},
+    {jd:2451534.25, mercury:255.45161, venus:228.64323, mars:319.62853, jupiter:25.00458,  saturn:40.72215},
+    {jd:2469839.81, mercury:293.56767, venus:321.85415, mars:248.17966, jupiter:117.49249, saturn:301.39635}];
+  const TOL = {mercury:0.03, venus:0.03, mars:0.12, jupiter:0.08, saturn:0.13};
+  for (const r of REF) for (const k of Object.keys(TOL)) {
+    const d = Math.abs(((window.geoPlanetLon(k, r.jd) - r[k] + 540) % 360) - 180);
+    check(`${k} @ JD ${r.jd} within ${TOL[k]}°`, d <= TOL[k], `(off ${d.toFixed(4)}°)`);
+  } }
+check('geoPlanetEcl latitude finite', Number.isFinite(window.geoPlanetEcl('venus', 2451545).lat));
+
+// ── Birth timezone from coordinates ─────────────────────────
+sec('Birth timezone');
+{ const city = X("computeBirthStar('1990-06-15','14:30','Delhi')");
+  const ll = X("computeBirthStar('1990-06-15','14:30','','28.61','77.21')");
+  check('lat/lon near Delhi uses IST, not +5:15', ll.tz === 330 && Math.abs(ll.J - city.J) < 1e-9, '(tz ' + ll.tz + ')');
+  check('  and says which city', /Delhi/.test(ll.tzNote));
+  const sea = X("computeBirthStar('1990-06-15','14:30','','0','-30')");
+  check('mid-ocean falls back to a stated estimate', sea.tz === -120 && /estimated/.test(sea.tzNote));
+  check('New York July birth is EDT', X("computeBirthStar('1990-07-04','12:00','New York').tz") === -240);
+  check('New York January birth is EST', X("computeBirthStar('1990-01-04','12:00','New York').tz") === -300);
+  check('city only → no timezone note', city.tzNote === ''); }
+
+// ── "Today" and dates on the location's calendar ────────────
+sec('Location calendar');
+for (const [iana, lat, lon] of [['Pacific/Auckland', -36.848, 174.763], ['Pacific/Honolulu', 21.307, -157.858]]) {
+  X(`LOC={lat:${lat},lon:${lon},name:'T',tz:0,iana:'${iana}'};clearPCache();renderAll();`);
+  const want = new Intl.DateTimeFormat('en-CA', { timeZone: iana }).format(new Date());
+  check(`today follows ${iana}`, X('ymd(today)') === want, `(got ${X('ymd(today)')}, want ${want})`);
+  const tod = doc.querySelector('#cgrid .dn.tod');
+  const viewing = X('vY') === +want.slice(0, 4) && X('vM') === +want.slice(5, 7) - 1;
+  if (viewing) check('  calendar highlights that day', tod && tod.textContent === String(+want.slice(8, 10)));
+}
+{ const end = X("findMoudhyamEnd(new Date(2026,0,6,12),'venus')");
+  // Venus superior conjunction 2026-01-06; 10° elongation is regained in mid-February.
+  check('Venus Moudhyam (Jan 2026) ends mid-Feb on the location calendar', !!end && end.getFullYear() === 2026 && end.getMonth() === 1 && end.getDate() >= 10 && end.getDate() <= 24, '(got ' + end + ')'); }
+check('CSP meta has no ignored frame-ancestors', !/frame-ancestors/.test(doc.querySelector('meta[http-equiv="Content-Security-Policy"]').content));
+
+// ── Raman Dina / Gana / Bhakuta (Muhurtha Ch. IX) ───────────
+sec('Raman kuta rules');
+// Raman's worked example: boy Mrigasira (Taurus), girl Dhanishtha — boy's star 10th from girl's → Dina absent.
+check('Dina: Mrigasira from Dhanishtha (10) → 0', window.ashtakuta(4, 22, 1, 3).tara.score === 0);
+check('Dina: count 2 → 3', window.ashtakuta(1, 0).tara.score === 3);
+// Bhakuta: boy Taurus, girl Capricorn (Dhanishtha p1/2) → 5th; lords Venus/Saturn mutual friends → cancelled (Raman's example).
+{ const k = window.ashtakuta(4, 22, 1, 1); check('Bhakuta 5th, cancelled by friendly lords', k.bhakuta.nFromGirl === 5 && k.bhakuta.bad && k.bhakuta.score === 7, JSON.stringify(k.bhakuta)); }
+{ const k = window.ashtakuta(9, 0);   // boy Magha (Leo) from girl Aswini (Aries) = 5th; Sun–Mars mutual friends
+  check('  same pair under North rule (5/9) also cancelled', window.ashtakuta(9, 0, 1, 1, 'north').bhakuta.score === 7 && k.bhakuta.nFromGirl === 5); }
+// Boy Aries, girl Taurus: boy 12th from girl → good per Raman, 2/12 dosha under North (Mars/Venus not friends).
+check('Raman: boy 12th from girl → 7', window.ashtakuta(0, 3).bhakuta.score === 7);
+check('North: same pair (2/12) → 0', window.ashtakuta(0, 3, 1, 1, 'north').bhakuta.score === 0);
+// Boy Gemini (Ardra), girl Aries: 3rd → evil under Raman (Mercury/Mars not friends), fine under North.
+check('Raman: boy 3rd from girl → 0', window.ashtakuta(5, 0).bhakuta.score === 0);
+check('North: boy 3rd from girl → 7', window.ashtakuta(5, 0, 1, 1, 'north').bhakuta.score === 7);
+// Odd-rashi exception: girl Aries (odd), boy Virgo (6th) — Mercury/Mars not friends, cancelled by parity.
+check('Raman parity exception (6th from odd rashi)', window.ashtakuta(12, 0).bhakuta.cancelled.includes('odd'));
+// Gana: Rakshasa bride beyond the 14th from a Deva groom → evil set aside.
+{ const k = window.ashtakuta(0, 17); check('Gana Rakshasa-bride exception noted, score stays 0 (as in Raman\'s example)', k.gana.exception && k.gana.score === 0); }
+check('Gana: Rakshasa bride within 14 → 0', window.ashtakuta(0, 2).gana.score === 0);
+doc.getElementById('sky-kuta-boy').value = '0'; doc.getElementById('sky-kuta-girl').value = '3';
+doc.getElementById('sky-kuta-bhakuta').value = 'north'; window.drawKutaPanel();
+check('Kuta panel honours North rule', /North Indian rule/.test(doc.getElementById('sky-kuta').innerHTML));
+doc.getElementById('sky-kuta-bhakuta').value = 'raman'; window.drawKutaPanel();
+
 // ── Result ──────────────────────────────────────────────────
 console.log('\n— runtime errors: ' + (errors.length || 'none'));
 errors.slice(0, 8).forEach(e => console.log('   ' + e.slice(0, 300)));

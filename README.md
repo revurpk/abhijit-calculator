@@ -619,6 +619,8 @@ The app uses a full inclination-corrected heliocentric → geocentric conversion
 2. Subtract Earth's heliocentric position to get geocentric vector
 3. Geocentric ecliptic longitude = atan2(Δy, Δx)
 
+> **Superseded (2026-12):** planets now come from `geoPlanetEcl()`: JPL Keplerian elements (Standish & Williams 1992, Tables 1 / 2a / 2b) with Jupiter–Saturn short-period perturbations (Schlyter), light time, IAU 2006 precession to the equinox of date, nutation and aberration. Measured against ERFA `plan94` + IAU 2006/2000A over 1900–2100 the maximum error is Mercury 54″, Venus 79″, Mars 400″, Jupiter 236″, Saturn 415″ (previously up to 1.1°, 6.8°, 4.8°, 1.5° and 2.1°). The section below describes the old model.
+
 **Orbital elements used (`ORBELEMS` constant):**
 
 ```javascript
@@ -1613,17 +1615,17 @@ So the Mitra nakshatras for birth-star B are at offsets **B+7, B+16, B+25** (mod
 
 The card also shows today's actual Moon nakshatra and where it falls in the 9-Tara cycle relative to the reference — so e.g. "the day's Sravana is the 22nd star → Kshema, cycle 3 (almost negligible evil)".
 
-**3. Marriage compatibility — Ashtakuta (Shri B.V. Raman)** — `ashtakuta(boyNak, girlNak)`. Eight kutas totalling 36 points:
+**3. Marriage compatibility — Ashtakuta (Shri B.V. Raman)** — `ashtakuta(boyNak, girlNak, boyPada?, girlPada?, bhakutaRule?)`. Eight kutas totalling 36 points. Each Janma Rasi is taken from the pada when one is given (nine nakshatras straddle two rashis).
 
 | # | Kuta | Max | What it measures |
 |---|---|---|---|
 | 1 | Varna | 1 | Boy's varna ≥ girl's |
 | 2 | Vasya | 2 | Rashi-to-rashi amenability |
-| 3 | Tara (Dina) | 3 | Bidirectional 9-Tara check (1.5 pts per favourable direction) |
+| 3 | Tara (Dina) | 3 | Boy's star counted from the girl's; remainder 2, 4, 6, 8 or 0 (mod 9) → 3, else 0 (Raman Ch. IX) |
 | 4 | Yoni | 4 | 14-animal pairing matrix |
-| 5 | Graha Maitri | 5 | Friendship between rashi lords |
-| 6 | Gana | 6 | Deva/Manushya/Rakshasa temperament |
-| 7 | Bhakuta | 7 | 0 if rashi offset is 1/11 (2-12 axis) or 5/7 (6-8 sashtashtaka); else 7 |
+| 5 | Graha Maitri | 5 | Friendship between rashi lords: both friends 5, friend + neutral 4, both neutral 3, friend + enemy 0.5, neutral + enemy 1, both enemies 0 |
+| 6 | Gana | 6 | Deva/Manushya/Rakshasa temperament. Raman's note that a Rakshasa bride's evil "may be ignored" when her star is beyond the 14th from the groom's is shown but not scored (his own Mrigasira × Dhanishtha example keeps Gana at 0) |
+| 7 | Bhakuta (Rasi) | 7 | **Raman (default):** boy's rashi 2nd–6th from the girl's → 0; 7th–12th or the same rashi → 7. **North Indian (option):** 2/12, 5/9 or 6/8 in either direction → 0. Both: the evil is cancelled when the two rashis share a lord or the lords are mutual friends. Raman only: also cancelled when the boy is 6th from an odd girl's rashi or 2nd from an even one. Chosen with the *Bhakuta rule* selector in the compatibility card, which also drives the marriage search's couple score |
 | 8 | Nadi | 8 | Same Nadi → 0 (same-nakshatra exempt); different → 8 |
 
 **Pada exception for Nadi.** When both padas are supplied and the nakshatra-level Nadi would score zero, `ashtakuta()` consults the pada-level Nadi (Shri B.V. Raman p.74). The 108 padas are arranged in a **boustrophedon** snake across the three Nadi columns:
@@ -1672,7 +1674,7 @@ The standalone "Overlay a reference moment" card has been removed — its role i
 - a "Participants · Janma nakshatra & pada" card lists each person's star, pada, Janma Rasi and the nakshatra's principal stars;
 - the participant's Tarabala and Chandrabala feed the day ranking.
 
-Location resolution per participant: explicit lat+lon (tz estimated from longitude) > birth city (DST-aware via the city's IANA name) > the primary `LOC`. So a 1990 Delhi birth uses +5:30 IST and a 2010 Boston birth correctly chooses EST or EDT. The sidereal-longitudes table and viewing guide remain primary-only — "where to look" answers one moment at a time.
+Location resolution per participant: explicit lat+lon (timezone from the chosen birth city, else the nearest known city within 3°, else a longitude estimate — the slot says which was used) > birth city (DST-aware via the city's IANA name) > the primary `LOC`. So a 1990 Delhi birth uses +5:30 IST and a 2010 Boston birth correctly chooses EST or EDT. The sidereal-longitudes table and viewing guide remain primary-only — "where to look" answers one moment at a time.
 
 **Solar-noon time slider.** The moment picker carries a slider whose midpoint is that day's **solar noon**; dragging left/right sets the time as `solarNoon + offset` (±720 min, clamped within the day) and re-renders every card live (`skySliderInput`). The thumb and readout ("Nh Mm before/after solar noon") are kept in sync by `syncSkySlider(solarNoon, localMin)` whenever the time changes by any means — typing, "Now", or selecting a search result — so the slider always reflects the chosen moment. Useful for nudging the Lagna past a tyajya zone or watching a varga flip around midday.
 
@@ -1741,6 +1743,8 @@ The former Search tab now lives as a **collapsible Search card on the Sky tab**,
 
 **Participants (every purpose).** Each category asks for the relevant people's birth details: Bride & Groom for Marriage, up to four partners for Business, and a single appropriately-labelled person for the rest (Householder, Builder, Student, Traveller, Patient, Person undertaking). Each slot accepts a directly-picked Janma nakshatra **or** birth date/time plus a city *or* lat/lon — `computeBirthStar()` resolves the timezone DST-aware (city's IANA name, or a longitude estimate for raw coordinates), computes the sidereal Moon, and returns the full birth moment `{J, lat, lon, nIdx, pada, rasi}`, which also becomes a numbered chart overlay (see *Participant overlays* above). Per participant, each candidate day then gains/loses points for **Tarabala** (9-count from the birth star, with Paryaya cycle softening ×1/×0.5/×0.15) and **Chandrabala** (day's Moon must not sit 6th/8th/12th from the Janma Rasi). For a marriage couple, the fixed **Ashtakuta** total is displayed once above the results — it qualifies the match, while the ranking addresses the timing. Birth details never leave the browser and are never persisted.
 
+**Most suitable times.** When at least one participant has birth data, each result lists up to three windows (`suitableWindows()`), 12 minutes or longer, sampled every 4 minutes from sunrise to sunset (to the next sunrise for marriage). Hard exclusions: Rahu Kalam, Yamaganda, Gulika, Varjyam, Vishti, Lagna tyajya, rejected nakshatra/pada/tithi/yoga, the category's avoided Panchaka with the actual Lagna, a Lagna 8th from anyone's Janma Rasi or birth Lagna, Janma star (travel; first 7 ghatis otherwise), Lagna 5th/7th/9th from birth Lagna (travel), and occupied 7th / Mars in 8th / Venus in 6th (marriage). Surviving instants are ranked by rising sign, graha placement, Tarabala, Chandrabala and Abhijit muhurta; the point weights are this app's own heuristic. A directly-picked star carries no birth Lagna and only an approximate Janma Rasi. Eclipse days get no window.
+
 ---
 
 ## 12. Known Limitations
@@ -1777,7 +1781,7 @@ This is a fully static, in-browser app — no backend, no `fetch`, no telemetry,
 
 | Mitigation | Implementation |
 |------------|----------------|
-| **Content-Security-Policy** | `<meta http-equiv="Content-Security-Policy">` restricts script/style/font/img/connect sources. `connect-src 'none'` blocks any future runtime exfiltration. `frame-ancestors 'none'` prevents clickjacking. |
+| **Content-Security-Policy** | `<meta http-equiv="Content-Security-Policy">` restricts script/style/font/img/connect sources. `connect-src 'none'` blocks any future runtime exfiltration. `frame-ancestors` is not set: it is ignored in a `<meta>` policy, so clickjacking protection must be sent by the host as an HTTP header. |
 | **Subresource Integrity (SRI)** | Tabler Icons stylesheet pinned to SHA-384. CDN compromise → browser refuses the file. |
 | **Referrer policy** | `no-referrer` set globally and per-link, so font/icon requests do not leak the page URL. |
 | **HTML-escape helper** | `esc(s)` is applied wherever `LOC.name` (the only string with a path from user input) reaches `innerHTML`. |
