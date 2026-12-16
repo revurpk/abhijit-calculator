@@ -1624,7 +1624,7 @@ The card also shows today's actual Moon nakshatra and where it falls in the 9-Ta
 | 3 | Tara (Dina) | 3 | Boy's star counted from the girl's; remainder 2, 4, 6, 8 or 0 (mod 9) → 3, else 0 (Raman Ch. IX) |
 | 4 | Yoni | 4 | 14-animal pairing matrix |
 | 5 | Graha Maitri | 5 | Friendship between rashi lords: both friends 5, friend + neutral 4, both neutral 3, friend + enemy 0.5, neutral + enemy 1, both enemies 0 |
-| 6 | Gana | 6 | Deva/Manushya/Rakshasa temperament. Raman's note that a Rakshasa bride's evil "may be ignored" when her star is beyond the 14th from the groom's is shown but not scored (his own Mrigasira × Dhanishtha example keeps Gana at 0) |
+| 6 | Gana | 6 | Deva/Manushya/Rakshasa temperament. Raman's note that a Rakshasa bride's evil "may be ignored" when her star is beyond the 14th from the groom's and his second exception — Janma Rasis 2/12, 5/9 or 6/8 with the same or mutually friendly lords — are both reported; they restore the full 6 points only when *Score Raman's Gana exceptions* is ticked (off by default, since his own Mrigasira × Dhanishtha example keeps Gana at 0) |
 | 7 | Bhakuta (Rasi) | 7 | **Raman (default):** boy's rashi 2nd–6th from the girl's → 0; 7th–12th or the same rashi → 7. **North Indian (option):** 2/12, 5/9 or 6/8 in either direction → 0. Both: the evil is cancelled when the two rashis share a lord or the lords are mutual friends. Raman only: also cancelled when the boy is 6th from an odd girl's rashi or 2nd from an even one. Chosen with the *Bhakuta rule* selector in the compatibility card, which also drives the marriage search's couple score |
 | 8 | Nadi | 8 | Same Nadi → 0 (same-nakshatra exempt); different → 8 |
 

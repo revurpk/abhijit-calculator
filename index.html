@@ -465,6 +465,9 @@ button.action:hover{background:var(--bg-tertiary);}
             <option value="raman" selected>Shri B.V. Raman (default)</option><option value="north">North Indian (2/12, 5/9, 6/8)</option>
           </select>
         </div>
+        <label class="ci" style="align-self:center;font-size:11px;" title="Raman lists two cases where a Rakshasa-gana bride's evil may be ignored. Off: they are shown but not scored.">
+          <input type="checkbox" id="sky-kuta-gana-ex" onchange="drawKutaPanel();const sr=document.getElementById('sr');if(sr&&sr.innerHTML.trim())runSearch();"/> Score Raman's Gana exceptions
+        </label>
         <button class="ybtn" onclick="clearKuta()">Clear</button>
       </div>
       <div style="font-size:10px;color:var(--text-tertiary);margin-bottom:8px;line-height:1.5;">
@@ -745,7 +748,7 @@ button.action:hover{background:var(--bg-tertiary);}
       </div>
       <div class="ab-elem">
         <div class="ab-el-name">Ashtakuta marriage compatibility <span class="ab-el-sub">8 kutas, 36 points</span></div>
-        <div class="ab-el-note">Collapsible standalone widget — pick two nakshatras (and optionally their padas) and the eight kutas are scored: <strong>Varna 1, Vasya 2, Tara 3, Yoni 4, Graha Maitri 5, Gana 6, Bhakuta 7, Nadi 8</strong>. Verdict at 28+ excellent / 18+ acceptable / 14+ marginal. Following Shri B.V. Raman (Ch. IX): <strong>Dina</strong> counts the boy's star from the girl's only (remainder 2/4/6/8/0 → 3); <strong>Bhakuta</strong> by default scores 0 when the boy's rashi is 2nd–6th from the girl's, cancelled by a shared or mutually friendly rashi lord or by his odd/even-rashi rule. A <em>Bhakuta rule</em> selector switches to the North Indian rule (2/12, 5/9, 6/8 in either direction, same lord-friendship cancellation). The Rakshasa-bride exception (her star beyond the 14th from his) is noted but not scored. <code>ashtakuta()</code> uses the YONI_MATRIX, GANA_MATRIX, FRIEND_MATRIX, NADI_OF_NAK, GANA_OF_NAK and VASYA_AMENABLE tables transcribed from Shri B.V. Raman's <em>Muhurtha</em>. <strong>Pada exception:</strong> when both padas are provided and nakshatra-level Nadi would score zero, the 108-pada boustrophedon table (<code>padaNadi(nakIdx,pada)</code>, Shri B.V. Raman p.74) is consulted — if the padas fall in different Nadi columns the Nadi dosha is considered neutralised and the full 8 points awarded.</div>
+        <div class="ab-el-note">Collapsible standalone widget — pick two nakshatras (and optionally their padas) and the eight kutas are scored: <strong>Varna 1, Vasya 2, Tara 3, Yoni 4, Graha Maitri 5, Gana 6, Bhakuta 7, Nadi 8</strong>. Verdict at 28+ excellent / 18+ acceptable / 14+ marginal. Following Shri B.V. Raman (Ch. IX): <strong>Dina</strong> counts the boy's star from the girl's only (remainder 2/4/6/8/0 → 3); <strong>Bhakuta</strong> by default scores 0 when the boy's rashi is 2nd–6th from the girl's, cancelled by a shared or mutually friendly rashi lord or by his odd/even-rashi rule. A <em>Bhakuta rule</em> selector switches to the North Indian rule (2/12, 5/9, 6/8 in either direction, same lord-friendship cancellation). Raman's two Rakshasa-bride exceptions (her star beyond the 14th from his; or Janma Rasis 2/12, 5/9 or 6/8 with the same or mutually friendly lords) are always reported, and add the full 6 Gana points only when <em>Score Raman's Gana exceptions</em> is ticked (off by default). <code>ashtakuta()</code> uses the YONI_MATRIX, GANA_MATRIX, FRIEND_MATRIX, NADI_OF_NAK, GANA_OF_NAK and VASYA_AMENABLE tables transcribed from Shri B.V. Raman's <em>Muhurtha</em>. <strong>Pada exception:</strong> when both padas are provided and nakshatra-level Nadi would score zero, the 108-pada boustrophedon table (<code>padaNadi(nakIdx,pada)</code>, Shri B.V. Raman p.74) is consulted — if the padas fall in different Nadi columns the Nadi dosha is considered neutralised and the full 8 points awarded.</div>
       </div>
       <div class="ab-elem">
         <div class="ab-el-name">Lagna card <span class="ab-el-sub">strengthening the ascendant</span></div>
@@ -1666,7 +1669,10 @@ function mitraStars(B){
 // Nadi columns, Nadi dosha is considered neutralised and the full 8 points awarded.
 // Each nakshatra spans 13°20' so the rashi is floor(N * 13.333 / 30) = floor(N*4/9).
 // bhakutaRule: 'raman' (default, Muhurtha Ch. IX) or 'north' (common North Indian).
-function ashtakuta(boyNak,girlNak,boyPada,girlPada,bhakutaRule){
+// applyGanaExceptions: when true, Raman's Rakshasa-bride exceptions restore the
+// full 6 Gana points; by default they are only reported (his own Mrigasira ×
+// Dhanishtha example leaves Gana at 0).
+function ashtakuta(boyNak,girlNak,boyPada,girlPada,bhakutaRule,applyGanaExceptions){
   const rule=bhakutaRule==='north'?'north':'raman';
   // Nine nakshatras straddle two rashis, so the pada decides the Janma Rasi
   // (9 padas per rashi). Without a pada the nakshatra's first pada is used.
@@ -1712,9 +1718,12 @@ function ashtakuta(boyNak,girlNak,boyPada,girlPada,bhakutaRule){
 
   // 6. Gana (max 6) — temperament
   const bG=GANA_OF_NAK[boyNak],gG=GANA_OF_NAK[girlNak];
-  let ganaScore=GANA_MATRIX[bG][gG],ganaException=false;
-  // Raman: a Rakshasa bride's evil may be ignored if her star is beyond the 14th from the groom's.
-  if(ganaScore===0&&gG===2&&bG!==2&&tGirlFromBoy.count>14)ganaException=true;  // noted, not scored: his own example keeps Gana at 0
+  let ganaScore=GANA_MATRIX[bG][gG];
+  const rakshasaBride=ganaScore===0&&gG===2&&bG!==2;
+  const ganaExceptions=[];
+  // Raman, Gana Kuta: "If the asterism of the bride is beyond the 14th from
+  // that of the bridegroom the evil may be ignored."
+  if(rakshasaBride&&tGirlFromBoy.count>14)ganaExceptions.push(`bride's star is ${tGirlFromBoy.count}th from the groom's (beyond the 14th)`);
 
   // 7. Bhakuta / Rasi (max 7) — rashi distance avoidance
   // Bad: 2/12 (diff 1 or 11) and 6/8 (diff 5 or 7).
@@ -1731,6 +1740,17 @@ function ashtakuta(boyNak,girlNak,boyPada,girlPada,bhakutaRule){
     else if(rule==='raman'&&nFromGirl===2&&girlRashi%2===1)bhakutaCancel='girl\'s rashi is even, so the 2nd from it is friendly';
   }
   const bhakutaScore=bad&&!bhakutaCancel?0:7;
+  // Raman, Exceptions (2): "The evil due to the birth of the bride in a Rakshasa
+  // gana star may be ignored if Janma Rasi being 2nd and 12th, 9th and 5th or
+  // 6th and 8th, the lords of the Rasis are the same or are mutual friends."
+  if(rakshasaBride&&[2,12,5,9,6,8].includes(nFromGirl)){
+    const lb=RASHI_LORD[boyRashi],lg=RASHI_LORD[girlRashi];
+    const pair=nFromGirl===2||nFromGirl===12?'2/12':nFromGirl===5||nFromGirl===9?'5/9':'6/8';
+    if(lb===lg)ganaExceptions.push(`Janma Rasis are ${pair} and share the lord ${PLANET_NAMES[lb]}`);
+    else if(FRIEND_MATRIX[lb][lg]===1&&FRIEND_MATRIX[lg][lb]===1)ganaExceptions.push(`Janma Rasis are ${pair} and their lords ${PLANET_NAMES[lb]} and ${PLANET_NAMES[lg]} are mutual friends`);
+  }
+  const ganaApplied=!!applyGanaExceptions&&ganaExceptions.length>0;
+  if(ganaApplied)ganaScore=6;
 
   // 8. Nadi (max 8) — same nadi → 0, different → 8
   const bN=NADI_OF_NAK[boyNak],gN=NADI_OF_NAK[girlNak];
@@ -1762,7 +1782,7 @@ function ashtakuta(boyNak,girlNak,boyPada,girlPada,bhakutaRule){
     tara:{score:taraScore,max:3,boyFromGirl:tBoyFromGirl,girlFromBoy:tGirlFromBoy},
     yoni:{score:yoniScore,max:4,boy:YONI_NAMES[bY],girl:YONI_NAMES[gY]},
     graha:{score:grahaScore,max:5,boyLord:PLANET_NAMES[bL],girlLord:PLANET_NAMES[gL]},
-    gana:{score:ganaScore,max:6,boy:GANA_NAMES[bG],girl:GANA_NAMES[gG],exception:ganaException},
+    gana:{score:ganaScore,max:6,boy:GANA_NAMES[bG],girl:GANA_NAMES[gG],exception:ganaExceptions.length>0,exceptions:ganaExceptions,applied:ganaApplied},
     bhakuta:{score:bhakutaScore,max:7,rashiDiff:dB,nFromGirl,rule,bad,cancelled:bhakutaCancel},
     nadi:{score:nadiScore,max:8,boy:NADI_NAMES[bN],girl:NADI_NAMES[gN],
           padaException:nadiExceptionFromPada,
@@ -3388,7 +3408,7 @@ function runSearch(){
     </div>`;
     // Marriage: if both birth stars are present, show the couple's kuta agreement once.
     if(catKey==='marriage'&&participants.length===2){
-      const k=ashtakuta(participants[1].nak,participants[0].nak,participants[1].pada,participants[0].pada,bhakutaRule()); // boy=Groom(idx1), girl=Bride(idx0)
+      const k=ashtakuta(participants[1].nak,participants[0].nak,participants[1].pada,participants[0].pada,bhakutaRule(),ganaExceptionsOn()); // boy=Groom(idx1), girl=Bride(idx0)
       const kc=k.total>=28?'var(--success-text)':k.total>=18?'var(--info-text)':'var(--warn-text)';
       h+=`<div style="background:var(--bg-secondary);border-radius:var(--radius-md);padding:9px 13px;margin-bottom:10px;font-size:11px;color:var(--text-secondary);">
         Couple's Ashtakuta agreement (${esc(NK[participants[1].nak].name)} × ${esc(NK[participants[0].nak].name)}):
@@ -3901,6 +3921,7 @@ function clearKuta(){
   }
   drawKutaPanel();
 }
+function ganaExceptionsOn(){const el=document.getElementById('sky-kuta-gana-ex');return !!(el&&el.checked);}
 function bhakutaRule(){const el=document.getElementById('sky-kuta-bhakuta');return el&&el.value==='north'?'north':'raman';}
 function drawKutaPanel(){
   _populateKutaSelects();
@@ -3918,7 +3939,7 @@ function drawKutaPanel(){
   // Optional padas (1..4); invalid or empty → undefined.
   const bP=bPV?parseInt(bPV,10):undefined,gP=gPV?parseInt(gPV,10):undefined;
   const validP=v=>Number.isFinite(v)&&v>=1&&v<=4;
-  const k=ashtakuta(b,g,validP(bP)?bP:undefined,validP(gP)?gP:undefined,bhakutaRule());
+  const k=ashtakuta(b,g,validP(bP)?bP:undefined,validP(gP)?gP:undefined,bhakutaRule(),ganaExceptionsOn());
   const totalPct=(k.total/k.maxTotal)*100;
   const totalColor=k.total>=28?'var(--success-text)':k.total>=18?'var(--info-text)':k.total>=14?'var(--warn-text)':'var(--danger-text)';
   const row=(label,score,max,detail)=>{
@@ -3941,7 +3962,7 @@ function drawKutaPanel(){
       ${row('3. Tara (Dina)',k.tara.score,k.tara.max,`boy's star counted from girl's: ${k.tara.boyFromGirl.count} (${esc(k.tara.boyFromGirl.name)})`)}
       ${row('4. Yoni',k.yoni.score,k.yoni.max,`${esc(k.yoni.boy)} × ${esc(k.yoni.girl)}`)}
       ${row('5. Graha Maitri',k.graha.score,k.graha.max,`rashi lords ${esc(k.graha.boyLord)} ↔ ${esc(k.graha.girlLord)}`)}
-      ${row('6. Gana',k.gana.score,k.gana.max,`${esc(k.gana.boy)} × ${esc(k.gana.girl)}${k.gana.exception?' — bride\'s star is beyond the 14th from the groom\'s: Raman says this evil may be ignored (not added to the score)':''}`)}
+      ${row('6. Gana',k.gana.score,k.gana.max,`${esc(k.gana.boy)} × ${esc(k.gana.girl)}${k.gana.exception?` — Raman's exception: ${esc(k.gana.exceptions.join('; '))} — ${k.gana.applied?'evil set aside, full points':'shown only (tick “Score Raman\'s Gana exceptions” to apply)'}`:''}`)}
       ${row('7. Bhakuta (Rasi)',k.bhakuta.score,k.bhakuta.max,`boy's rashi is ${k.bhakuta.nFromGirl}th from girl's (${k.bhakuta.rule==='north'?'North Indian':'Raman'} rule)${k.bhakuta.bad?(k.bhakuta.cancelled?' — evil cancelled: '+esc(k.bhakuta.cancelled):' — inauspicious'):''}`)}
       ${row('8. Nadi',k.nadi.score,k.nadi.max,(() => {
         let d=`${esc(k.nadi.boy)} × ${esc(k.nadi.girl)}`;

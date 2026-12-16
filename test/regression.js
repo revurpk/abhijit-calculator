@@ -308,6 +308,24 @@ doc.getElementById('sky-kuta-bhakuta').value = 'north'; window.drawKutaPanel();
 check('Kuta panel honours North rule', /North Indian rule/.test(doc.getElementById('sky-kuta').innerHTML));
 doc.getElementById('sky-kuta-bhakuta').value = 'raman'; window.drawKutaPanel();
 
+// ── Raman's second Gana exception (optional scoring) ────────
+sec('Gana exceptions');
+// Groom Ashwini (Mesha, Deva) × bride Magha (Simha, Rakshasa): rashis 5/9, lords Mars & Sun mutual friends.
+{ const off = window.ashtakuta(0, 9), on = window.ashtakuta(0, 9, undefined, undefined, 'raman', true);
+  check('5/9 with friendly lords is reported', off.gana.exceptions.some(x => /5\/9/.test(x) && /mutual friends/.test(x)));
+  check('  not scored by default', off.gana.score === 0 && !off.gana.applied);
+  check('  scored when the option is on (+6 to total)', on.gana.score === 6 && on.gana.applied && on.total === off.total + 6); }
+// Groom Rohini (Vrishabha) × bride Vishakha p1 (Tula): 6/8, same lord Venus.
+check('6/8 with the same lord is reported', window.ashtakuta(3, 15, 1, 1).gana.exceptions.some(x => /6\/8/.test(x) && /share the lord Venus/.test(x)));
+// No exception for a Deva × Deva couple, or for a non-matching disposition.
+check('no exception when Gana already agrees', window.ashtakuta(0, 4).gana.exceptions.length === 0);
+check('Raman example (Mrigasira × Dhanishtha) still 0 by default', window.ashtakuta(4, 22, 1, 3).gana.score === 0);
+doc.getElementById('sky-kuta-boy').value = '0'; doc.getElementById('sky-kuta-girl').value = '9';
+const gx = doc.getElementById('sky-kuta-gana-ex'); gx.checked = true; ev(gx, 'change');
+check('Kuta panel applies the option', /evil set aside, full points/.test(doc.getElementById('sky-kuta').innerHTML));
+gx.checked = false; ev(gx, 'change');
+check('  and shows it only when off', /shown only/.test(doc.getElementById('sky-kuta').innerHTML));
+
 // ── Result ──────────────────────────────────────────────────
 console.log('\n— runtime errors: ' + (errors.length || 'none'));
 errors.slice(0, 8).forEach(e => console.log('   ' + e.slice(0, 300)));
